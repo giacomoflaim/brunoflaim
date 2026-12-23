@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Galleria 3D – prototipo piano terra</title>
+<meta name="claude:search" content="Galleria d'arte virtuale in 3D esplorabile nel browser, su desktop e mobile, con i quadri reali della mostra al piano terra. Si cammina nella sala trascinando per guardarsi intorno, toccando il pavimento per spostarsi e cliccando un quadro per aprirlo in grande con la didascalia. Ricostruzione in scala dai prospetti dell'allestimento, simile a un tour virtuale di museo.">
+<meta name="description" content="Galleria d'arte virtuale in 3D esplorabile nel browser, su desktop e mobile. Cammina nelle sale e clicca un quadro per vederlo in grande con la didascalia.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Galleria 3D">
+<meta property="og:description" content="Galleria d'arte virtuale in 3D esplorabile nel browser, su desktop e mobile.">
+<meta name="theme-color" content="#1b1a18">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" crossorigin>
+<link rel="preload" href="fonts/TitilliumWeb-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/TitilliumWeb-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-ExtraLight.woff2) format('woff2');font-weight:200;font-style:normal;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-ExtraLightItalic.woff2) format('woff2');font-weight:200;font-style:italic;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-Light.woff2) format('woff2');font-weight:300;font-style:normal;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-LightItalic.woff2) format('woff2');font-weight:300;font-style:italic;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-Regular.woff2) format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-Italic.woff2) format('woff2');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-SemiBold.woff2) format('woff2');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-SemiBoldItalic.woff2) format('woff2');font-weight:600;font-style:italic;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-Bold.woff2) format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-BoldItalic.woff2) format('woff2');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Titillium Web';src:url(fonts/TitilliumWeb-Black.woff2) format('woff2');font-weight:900;font-style:normal;font-display:swap}
+:root{--ink:#141414;--paper:#f6f4f0;--mute:#6b675f;--accent:#c23b22}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1a18;font:15px/1.5 'Titillium Web',system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+button{font:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<style>
+#bar{position:fixed;top:0;left:0;right:0;background:linear-gradient(rgba(0,0,0,.32),rgba(0,0,0,0));padding-bottom:28px!important;display:flex;align-items:center;gap:12px;padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));pointer-events:none;z-index:5}
+#bar h1{margin:0;font:600 26px/1 'Titillium Web',sans-serif;color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.45)}
+#bar small{display:block;font:500 12px 'Titillium Web';color:rgba(255,255,255,.8);margin-top:4px;text-shadow:0 1px 8px rgba(0,0,0,.4)}
+#bar .sp{flex:1}
+.pill{pointer-events:auto;background:rgba(255,255,255,.92);color:var(--ink);border:0;border-radius:999px;padding:10px 16px;min-height:44px;font-weight:600;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.18);backdrop-filter:blur(8px)}
+.pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#hint{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(20,20,20,.72);color:#fff;font-size:13px;padding:9px 16px;border-radius:999px;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;z-index:4;transition:opacity .6s;pointer-events:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;align-content:center;gap:14px;background:#1b1a18;color:#fff;z-index:20;font:600 30px 'Titillium Web',sans-serif;transition:opacity .5s}
+#load span{font:500 13px 'Titillium Web';color:rgba(255,255,255,.65)}
+#load i{display:block;width:200px;height:2px;background:rgba(255,255,255,.15)}
+#load i b{display:block;height:100%;width:0;background:#fff;transition:width .2s}
+#tip{position:fixed;z-index:6;pointer-events:none;background:#fff;padding:6px 10px;border-radius:6px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.2);opacity:0;transition:opacity .15s;max-width:260px}
+#tip b{display:block;font-weight:600}
+#joy{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:max(64px,calc(env(safe-area-inset-bottom) + 56px));width:112px;height:112px;border-radius:50%;background:rgba(255,255,255,.16);border:1.5px solid rgba(255,255,255,.45);z-index:5;display:none;touch-action:none}
+#joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(255,255,255,.9)}
+body.touch #joy{display:block}
+</style>
+<div id="bar">
+  <button class="pill" id="listBtn" aria-haspopup="dialog">Opere</button>
+</div>
+<nav id="nav" aria-label="Navigazione">
+  <div id="floorWrap">
+    <button class="gbtn" id="layerBtn" aria-haspopup="true" aria-expanded="false" aria-controls="floorMenu" aria-label="Scegli il piano" title="Piani"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></button>
+    <div id="floorMenu" class="glass" role="menu" aria-label="Piani" hidden>
+      <button role="menuitemradio" data-f="g" aria-checked="true">Piano terra</button>
+      <button role="menuitemradio" data-f="b" aria-checked="false">Interrato</button>
+    </div>
+  </div>
+  <button class="gbtn" id="joyBtn" aria-pressed="false" aria-label="Mostra il joystick per muoverti" title="Joystick"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg></button>
+  <button class="gbtn" id="mapBtn" aria-haspopup="dialog" aria-label="Apri la planimetria" title="Planimetria"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7 9 4Z"/><path d="M9 4v13M15 7v13"/></svg></button>
+</nav>
+<canvas id="c" tabindex="0" aria-label="Spazio 3D della galleria"></canvas>
+<div id="hint"></div>
+<div id="fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:8"></div>
+<div id="tip"></div>
+<div id="joy" aria-hidden="true"><span class="jlab">Trascina per muoverti</span>
+  <svg class="jarr" viewBox="0 0 112 112" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline data-d="u" points="50,17 56,10 62,17"/><polyline data-d="d" points="50,95 56,102 62,95"/><polyline data-d="l" points="17,50 10,56 17,62"/><polyline data-d="r" points="95,50 102,56 95,62"/></svg><i></i></div>
+<div id="load">Allestimento della sala<i><b id="lb"></b></i><span id="lt">Caricamento delle opere…</span></div>
+
+<style>
+#modal{position:fixed;inset:0;z-index:10;display:none;background:rgba(15,14,13,.88);backdrop-filter:blur(6px)}
+#modal.on{display:grid;grid-template-columns:minmax(0,1fr) 360px}
+#modal figure{margin:0;display:grid;place-items:center;padding:40px 32px 84px;min-height:0;height:100dvh;overflow:hidden;position:relative}
+#mi{display:block;box-shadow:0 20px 60px rgba(0,0,0,.5);cursor:zoom-in;-webkit-user-drag:none}
+#modal figure.lens #mi{cursor:none;touch-action:none}
+#loupe{position:absolute;display:none;border-radius:50%;border:3px solid #fff;box-shadow:0 10px 34px rgba(0,0,0,.55);pointer-events:none;background:#111 no-repeat;z-index:3}
+#tools{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px;background:rgba(255,255,255,.96);border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:4}
+#tools button{min-width:44px;height:44px;border:0;border-radius:999px;background:none;font-weight:600;font-size:15px;display:flex;align-items:center;gap:6px;padding:0 12px}
+#tools button[aria-pressed=true]{background:var(--ink);color:#fff}
+#tools button:focus-visible{outline:2px solid var(--accent)}
+#tools span{min-width:44px;text-align:center;font-size:13px;font-weight:600;color:var(--mute)}
+#book{display:none;gap:10px;width:100%;height:100%;align-items:center;justify-content:center}#book.on{display:flex}#modal #book img{max-width:calc(50% - 5px);max-height:100%;cursor:default;background:#fff}#book button{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:#fff;font-size:20px}
+#modal aside{background:var(--paper);padding:32px 28px;padding-top:max(32px,env(safe-area-inset-top));overflow:auto;display:flex;flex-direction:column;gap:14px;user-select:text;-webkit-user-select:text}
+#modal .ser{font-size:13px;color:var(--accent);font-weight:600}
+#modal h2{margin:0;font:600 36px/1.08 'Titillium Web',sans-serif}
+#modal dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14px;border-top:1px solid #dcd7ce;padding-top:14px}
+#modal dt{color:var(--mute)}#modal dd{margin:0}
+#modal p{margin:0;font-size:15px;color:#2b2a27}
+#modal p.miss{color:var(--accent);font-weight:500}
+#modal nav{margin-top:auto;display:flex;gap:8px}
+#modal nav button{flex:1;min-height:44px;border:1px solid #cfc9bf;background:#fff;border-radius:8px;font-weight:600}
+#modal nav button:focus-visible,#x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#x{position:absolute;top:max(14px,env(safe-area-inset-top));left:14px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;font-size:22px;line-height:1}
+@media(max-width:760px){
+  #modal.on{grid-template-columns:1fr;grid-template-rows:minmax(0,52vh) minmax(0,1fr)}
+  #modal figure{padding:64px 16px 76px;height:auto}
+  #modal aside{padding:22px 20px max(22px,env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
+  #modal h2{font-size:28px}
+}
+#list{position:fixed;top:0;right:0;bottom:0;width:min(360px,100vw);background:var(--paper);z-index:9;transform:translateX(100%);transition:transform .3s;overflow:auto;padding:max(20px,env(safe-area-inset-top)) 0 20px;box-shadow:-10px 0 40px rgba(0,0,0,.25)}
+#list.on{transform:none}
+#list header{display:flex;align-items:center;padding:0 20px 10px}
+#list header h3{flex:1;margin:0;font:600 28px 'Titillium Web',sans-serif}
+#list header button{width:44px;height:44px;border:0;background:none;font-size:22px}
+#list h4{margin:14px 20px 4px;font-size:12px;color:var(--accent);font-weight:600}
+#list button.it{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:8px 20px;min-height:52px}
+#list button.it:hover,#list button.it:focus-visible{background:#ebe7df;outline:none}
+#list .it img{width:44px;height:44px;object-fit:cover;flex:none;background:#ddd}
+#list .it span{font-size:14px}
+</style>
+<div id="plan" role="dialog" aria-modal="true" aria-labelledby="planT">
+  <div class="card glass">
+    <header><h3 id="planT">Planimetria</h3>
+      <div id="planTabs" role="tablist"><button role="tab" data-f="g">Piano terra</button><button role="tab" data-f="b">Interrato</button></div>
+      <button id="planX" class="gbtn sm" aria-label="Chiudi la planimetria">×</button></header>
+    <svg id="planSvg" role="img" aria-label="Planimetria del piano"></svg>
+    <p class="cap">Tocca un puntino per vedere l'opera da vicino, o un punto della pianta per andarci</p>
+  </div>
+</div>
+<style>
+/* ---- effetto glass: vetro scuro traslucido, leggibile sia sulle pareti chiare sia sulle pietre ---- */
+:root{--glass:rgba(28,27,26,.38);--glass-line:rgba(255,255,255,.3);--glass-hi:rgba(255,255,255,.14);--hot:#ffd166}
+.glass,.pill,#hint,#tip,.gbtn,#tools,#x,#book button,#joy,#list,#modal aside,#modal nav button{
+  background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
+  border:1px solid var(--glass-line);box-shadow:0 8px 32px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.35);color:#fff}
+#bar{position:fixed;top:0;right:0;left:auto;background:none;padding:14px 16px!important;padding-top:max(14px,env(safe-area-inset-top))!important;display:flex}
+.pill{padding:10px 20px}
+.pill:hover,.gbtn:hover{background:rgba(60,58,56,.5)}
+.pill:focus-visible,.gbtn:focus-visible,#floorMenu button:focus-visible,#planTabs button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#hint{box-shadow:0 6px 24px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.3)}
+#tip{background:rgba(28,27,26,.55)}
+#joy{background:var(--glass-hi)}
+#joy i{background:rgba(255,255,255,.8)}
+#joy .jarr{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#joy .jarr polyline{stroke:rgba(255,255,255,.55);transition:stroke .1s}
+#joy .jarr polyline.on{stroke:#fff}
+#joy i{box-shadow:0 4px 14px rgba(0,0,0,.35),inset 0 -3px 6px rgba(0,0,0,.12);background:radial-gradient(circle at 35% 30%,#fff,rgba(255,255,255,.78))}
+#joy .jlab{display:none;position:absolute;left:50%;top:-30px;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:600;color:#fff;padding:3px 12px;border-radius:999px;background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--glass-line);pointer-events:none}
+body:not(.touch) #joy{left:50%;right:auto;transform:translateX(-50%);bottom:80px;cursor:grab;touch-action:none}
+body:not(.touch) #joy:active{cursor:grabbing}
+body:not(.touch).joy-on #joy{display:block}
+body:not(.touch).joy-on #joy .jlab{display:block}
+body.touch #joyBtn{display:none}
+#joyBtn[aria-pressed=true]{background:rgba(255,255,255,.3)}
+#nav{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:flex-end;z-index:5}
+body.touch #nav{bottom:calc(max(64px,env(safe-area-inset-bottom) + 56px) + 126px)}
+.gbtn{width:52px;height:52px;border-radius:50%;padding:0;display:grid;place-items:center;transition:background .15s}
+.gbtn.sm{width:40px;height:40px;font-size:22px;line-height:1;flex:none}
+#floorWrap{position:relative}
+#floorMenu{position:absolute;left:0;bottom:calc(100% + 10px);display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:24px;min-width:176px}
+#floorMenu[hidden]{display:none}
+#floorMenu button{background:none;border:0;color:#fff;text-align:left;padding:10px 14px;border-radius:18px;min-height:44px;font-weight:600;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:14px}
+#floorMenu button:hover{background:rgba(255,255,255,.12)}
+#floorMenu button[aria-checked=true]{background:rgba(255,255,255,.24)}
+#floorMenu button[aria-checked=true]::after{content:'✓'}
+#tools{padding:4px}
+#tools button[aria-pressed=true]{background:rgba(255,255,255,.28);color:#fff}
+#tools button{color:#fff}#tools span{color:rgba(255,255,255,.8)}
+#x,#book button{color:#fff}
+#modal{background:rgba(15,14,13,.7)}
+#modal aside{color:#fff;border-width:0 0 0 1px;border-radius:0;box-shadow:none;background:rgba(28,27,26,.5)}
+#modal .ser,#modal p.miss,#list h4{color:var(--hot)}
+#modal dl{border-top-color:rgba(255,255,255,.22)}
+#modal dt{color:rgba(255,255,255,.62)}
+#modal p{color:rgba(255,255,255,.92)}
+#modal nav button{background:var(--glass-hi);box-shadow:none;border-radius:999px}
+#modal nav button:hover{background:rgba(255,255,255,.26)}
+#list{color:#fff;background:rgba(22,21,20,.74);border-width:0 0 0 1px;box-shadow:-10px 0 40px rgba(0,0,0,.25)}
+#list h3,#list header button{color:#fff}
+#list button.it{color:#fff}
+#list h4{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+#list h3{color:#fff}
+#list .it span{font-size:15px;font-weight:600;color:#fff}
+#list button.it:hover,#list button.it:focus-visible{background:rgba(255,255,255,.14)}
+#list .it img{background:rgba(255,255,255,.12);border-radius:6px}
+@media(max-width:600px){#plan header{flex-wrap:wrap}#plan header h3{flex:1 0 60%}#planTabs{order:3;width:100%}#planTabs button{flex:1}#plan .card{padding:12px 14px}}
+body.touch #hint{left:auto;right:12px;transform:none;max-width:calc(100vw - 24px - 112px - 24px);bottom:max(16px,env(safe-area-inset-bottom))}
+@media(max-width:760px){#modal aside{border-width:1px 0 0 0;border-radius:18px 18px 0 0}#hint{bottom:84px}}
+#plan{position:fixed;inset:0;z-index:10;display:none;place-items:center;background:rgba(10,10,10,.4);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#plan.on{display:grid}
+#plan .card{width:min(960px,94vw);max-height:92dvh;padding:14px 18px 12px;border-radius:28px;display:flex;flex-direction:column;gap:10px;background:rgba(28,27,26,.5)}
+#plan header{display:flex;align-items:center;gap:12px}
+#plan header h3{margin:0;font:600 22px 'Titillium Web',sans-serif;flex:1}
+#planTabs{display:flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid var(--glass-line)}
+#planTabs button{border:0;background:none;color:#fff;font-weight:600;font-size:14px;padding:7px 16px;border-radius:999px;min-height:34px}
+#planTabs button[aria-selected=true]{background:rgba(255,255,255,.28)}
+#planSvg{width:100%;height:auto;max-height:calc(92dvh - 140px);display:block;touch-action:manipulation;cursor:crosshair}
+#plan .cap{margin:0;font-size:13px;color:rgba(255,255,255,.7);text-align:center}
+#planSvg .pf{fill:rgba(255,255,255,.1);stroke:rgba(255,255,255,.9);stroke-width:.1;stroke-linejoin:round}
+#planSvg .pfill{fill:rgba(255,255,255,.1)}
+#planSvg .pw{fill:rgba(255,255,255,.55)}
+#planSvg .ps{fill:rgba(255,255,255,.06)}
+#planSvg .pl{stroke:rgba(255,255,255,.55);stroke-width:.04}
+#planSvg .pa{fill:#ff9b85;cursor:pointer}
+#planSvg .pa:hover{fill:#fff}
+#planSvg .pt{fill:rgba(255,255,255,.85);font:600 .42px 'Titillium Web',sans-serif;text-anchor:middle}
+#planSvg .pcone{fill:rgba(255,255,255,.3)}
+#planSvg .pme{fill:#fff;stroke:#ff6a4d;stroke-width:.08}
+</style>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <figure><img id="mi" alt="" draggable="false"><div id="book"></div><div id="loupe" aria-hidden="true"></div>
+    <div id="tools"><button id="lensBtn" aria-pressed="false" title="Lente d'ingrandimento (L)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>Lente</button><button id="zOut" aria-label="Riduci ingrandimento">−</button><span id="zv">2,5×</span><button id="zIn" aria-label="Aumenta ingrandimento">+</button></div></figure>
+  <aside>
+    <div class="ser" id="ms"></div>
+    <h2 id="mt"></h2>
+    <dl id="md"></dl>
+    <p id="mp"></p>
+    <nav><button id="prev">← Precedente</button><button id="next">Successiva →</button></nav>
+  </aside>
+  <button id="x" aria-label="Chiudi">×</button>
+</div>
+<div id="list" role="dialog" aria-label="Elenco opere"><header><h3>Opere</h3><button id="lx" aria-label="Chiudi elenco">×</button></header><div id="lc"></div></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+await Promise.race([Promise.all(['400 20px "Titillium Web"', '600 50px "Titillium Web"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ============================================================
+   1. GEOMETRIA (metri) — pianta in scala, ricalibrata su foto e video
+   x: dalle vetrine/ingresso (ovest) alla scala (est) · z: da nord a sud
+   Banda nord (z 0–4.8) coperta da volta a botte da x 5 in poi; resto a soffitto piano con trave.
+   ============================================================ */
+const W = 17.5, D = 7.6, H = 3.4, EYE = 1.6;
+const VAULT = { x0: 5.0, z1: 4.8, spring: 2.4 };             // volta: imposta 2.4 m, chiave 3.4 m
+const PIL = { x0: 4.96, x1: 5.79, z1: .54 };                  // pilastro sulla parete nord
+const PART = { x0: 10.5, x1: 11.4, z0: 3.2 };                 // setto: Tipologie (ovest), Tre modi (est), Pieces (testata)
+const STAIR = { x0: 15.9, z0: 1.8 };                          // scala verso l'interrato, lungo la parete est
+const NICHE = { x0: 5.36, x1: 6.16, d: .6 };                  // pilastro sporgente dalla parete sud (Intermezzo sulla faccia), con trave a soffitto
+const BENCH = { x1: .85, z0: 1.3, z1: 7.05, top: .76 };       // bancone sotto le vetrine (testata curva verso l'ingresso)
+
+const WALLS = {
+  north: a => ({ p: [a, 0], r: 0 }),                      // DDD, Conero, Liberi 18, Pseudo-geometrico
+  south: a => ({ p: [a, D], r: Math.PI }),                // Rosso Vivaldi, 40X
+  niche: a => ({ p: [a, D - NICHE.d], r: Math.PI }),      // Intermezzo, sulla faccia del pilastro
+  east:  a => ({ p: [W, a], r: -Math.PI / 2 }),           // fondo, sopra la scala
+  partW: a => ({ p: [PART.x0, a], r: -Math.PI / 2 }),     // Tipologie astratte (nicchie)
+  partE: a => ({ p: [PART.x1, a], r: Math.PI / 2 }),      // Tre modi
+  partN: a => ({ p: [a, PART.z0], r: Math.PI }),          // Pieces
+  inner: a => ({ p: [a, VAULT.z1], r: Math.PI }),         // parete sud della galleria (Tre modi III)
+};
+
+
+/* ---------- PIANO INTERRATO — costruito a parte, spostato di OX metri sull'asse x ----------
+   x: dalla parete ovest (monotipi) alla parete est (scale) · z: da nord a sud
+   Un muro trasversale con due archi (x 5.5–7.1) separa la zona "a stampo" (ovest) dalla zona "solo neri" (est). */
+const OX = 40;
+const BS = { W: 11.0, D: 7.2, Dse: 6.9, H: 3.2, nz: 0, tx0: 5.4, tx1: 7.0, pier: [0, .5, 3.25, 4.55], pierFlare: .75, pierSpring: 1.35 };   // misure dalla pianta del piano interrato
+const ARCHES = [[.3, 1.9], [4.5, 6.2]];                   // archi tra il pilastro centrale e i muri nord/sud (z)
+const ALCOVE = { x1: 12.3, z0: 1.3, z1: 2.65 };           // rientranza a nord-est dove sbuca la scala ("quasi dripping" in pianta)
+const BSTAIR = { x0: 11.05, x1: 12.3, z0: 2.65, z1: 4.9, steps: 9 };   // vano scala a est della sala: sale verso sud
+// pannelli beige 1,80 × 2,00 m (x, z = centro; r = rotazione: il fronte guarda verso sin r, cos r) — dai prospetti "a stampo" e "solo neri"
+const BPANELS = {
+  A1: { x: .24, z: 5.95, r: Math.PI / 2 }, A2: { x: .24, z: 1.6, r: Math.PI / 2 }, A3: { x: 2.0, z: .24, r: 0 },
+  A4: { x: 5.16, z: 3.2, r: -Math.PI / 2 }, A5: { x: 3.1, z: 6.96, r: Math.PI },
+  N1: { x: 9.0, z: 6.66, r: Math.PI }, N2: { x: 7.24, z: 3.2, r: Math.PI / 2 }, N3: { x: 9.0, z: .24, r: 0 },
+};
+const PLINTH = { x0: .5, x1: 1.1, z0: 3.45, z1: 4.35, top: .92 };   // appoggiato al pilastro della parete ovest, fronte verso est
+function onPanel(pid, a, y) { const P = BPANELS[pid], r = P.r; return { wall: 'at', p: [OX + P.x + Math.cos(r) * a + Math.sin(r) * .018, P.z - Math.sin(r) * a + Math.cos(r) * .018], r, y }; }
+
+/* ============================================================
+   2. CATALOGO — k = file in img/t e img/f
+   ============================================================ */
+const ASPECT = {"as-0418-1":.7142,"as-0418-2":.7142,"as-121214":.7142,"as-1002":.7142,"as-1003":.7142,"as-1004":.7142,"as-1007":.7146,"as-0318":.7142,"as-1029-10":.7142,"as-1029-1":.7142,"sn-0224-1":1.2855,"sn-0224-7":1.2855,"sn-02-1":1.2855,"sn-02-3":1.2855,"sn-02-5G":1.2855,"sn-03-3":1.2862,"rv-grande":1,"rv-suddividere":1,"rv-unire":1,"rv-notturno":1,"lb-strip-sx":.1767,"lb-strip-dx":.1767,"lb-alto-sx":1.4286,"lb-basso-sx":1.4286,"lb-alto-dx":1.4294,"lb-basso-dx":1.4286,"pg-20180731":.75,"pg-9170":.7496,"pg-20180809":.75,"pg-1117":.9475,"qd-1155":.7142,"qd-20160522":.7146,"qd-2009-23":1.3746,"qd-2009-34":1.3746,"qd-1148":.7058,"pt-1150":.7058,"pt-1152":.7058,"pt-1154":.7058,"tm-9667":.75,"tm-9668":.8002,"tm-9669":.7146,"pieces":.1,"ta-bf7":1,"ta-1142":1,"ta-1143":1,"ta-1144":1,"ta-1145":1,"ta-1146":1,"x-aste":.6429,"x-schema":.1767,"x-flora":1.9688,"x-passeggio":1.9672,"x-spartito":1.9688,"intermezzo":.375,"co-principale":1,"co-origine1":1,"co-origine2":1,"ddd-1126":.7175,"ddd-1161":.6998,"ri-20170802":1.4563,"ri-20170926":1.3865,"ri-20180424":1.4294};
+
+const ART = [
+  // — parete nord, entrando a destra: DDD e Conero (soffitto piano) —
+  { k: 'ddd-1161', s: 'Dipinto digitale derivato', t: 'Dipinto derivato (1161)', wall: 'north', a: 1.30, y: 1.50, h: .50, dims: '50 × 35 cm' },
+  { k: 'ddd-1126', s: 'Dipinto digitale derivato', t: 'Dipinto derivato (1126)', wall: 'north', a: 2.05, y: 1.55, h: .71, dims: '70,8 × 50,8 cm', fr: 'canvas', card: -1 },
+  { k: 'co-principale', s: 'Il Conero', t: 'Il Conero', wall: 'north', a: 3.20, y: 1.55, h: .83, dims: '83 × 83 cm', fr: 'canvas', card: 1 },
+  { k: 'co-origine1', s: 'Il Conero', t: 'Il Conero · origine 1', wall: 'north', a: 4.32, y: 1.78, h: .40, dims: '40,5 × 40,5 cm', fr: 'canvas' },
+  { k: 'co-origine2', s: 'Il Conero', t: 'Il Conero · origine 2', wall: 'north', a: 4.32, y: 1.28, h: .40, dims: '40,5 × 40,5 cm', fr: 'canvas' },
+  // — parete nord sotto la volta: Liberi 18 e Pseudo-geometrico —
+  { k: 'lb-strip-sx', s: 'Liberi 18', t: 'Insieme · sinistra', wall: 'north', a: 6.29, y: 1.45, h: 1.50, dims: '29,7 × 168 cm' },
+  { k: 'lb-alto-sx', s: 'Liberi 18', t: 'Tavola in alto a sinistra', wall: 'north', a: 7.14, y: 1.85, h: .70, dims: '70 × 100 cm' },
+  { k: 'lb-basso-sx', s: 'Liberi 18', t: 'Tavola in basso a sinistra', wall: 'north', a: 7.14, y: 1.07, h: .70, dims: '70 × 100 cm' },
+  { k: 'lb-alto-dx', s: 'Liberi 18', t: 'Tavola in alto a destra', wall: 'north', a: 8.74, y: 1.85, h: .70, dims: '70 × 100 cm', card: -1 },
+  { k: 'lb-basso-dx', s: 'Liberi 18', t: 'Tavola in basso a destra', wall: 'north', a: 8.74, y: 1.07, h: .70, dims: '70 × 100 cm' },
+  { k: 'lb-strip-dx', s: 'Liberi 18', t: 'Insieme · destra', wall: 'north', a: 9.58, y: 1.45, h: 1.50, dims: '29,7 × 168 cm' },
+  { k: 'pg-20180731', s: 'Spazio pseudo-geometrico', t: 'Senza titolo, 31.07.2018', wall: 'north', a: 11.08, y: 1.45, h: .80, dims: '65,2 × 50 cm (cornice 80 × 60)', year: '2018', card: -1 },
+  { k: 'pg-9170', s: 'Spazio pseudo-geometrico', t: 'Senza titolo (9170)', wall: 'north', a: 12.68, y: 1.45, h: .80, dims: 'cornice 80 × 60 cm' },
+  { k: 'pg-20180809', s: 'Spazio pseudo-geometrico', t: 'Senza titolo, 09.08.2018', wall: 'north', a: 14.28, y: 1.45, h: .80, dims: '65,2 × 50 cm (cornice 80 × 60)', year: '2018' },
+  // — parete di fondo (lunetta) sopra la scala —
+  { k: 'pg-1117', s: 'Spazio pseudo-geometrico', t: 'Senza titolo (1117)', wall: 'east', a: .95, y: 1.50, h: .815, dims: '86 × 81,5 cm' },
+  { k: 'qd-1155', s: 'Quasi dripping', t: 'Senza titolo (1155)', wall: 'east', a: 2.55, y: 1.60, h: .70, dims: 'cornice 70 × 50 cm', card: -1 },
+  { k: 'qd-20160522', s: 'Quasi dripping', t: 'Senza titolo, 22.05.2016', wall: 'east', a: 3.65, y: .50, h: .70, dims: '44 × 63 cm (cornice 70 × 50)', tech: 'Olio su carta', year: '2016' },
+  // — Pietre, appoggiate sulle pedane accanto alla scala —
+  { k: 'pt-1152', s: 'Pietre', t: 'Pietre II', wall: 'free', p: [15.42, 3.05], r: -Math.PI / 2, base: .47, tilt: .2, h: 1.04, dims: '102 × 71 cm' },
+  { k: 'pt-1150', s: 'Pietre', t: 'Pietre I', wall: 'free', p: [14.55, 4.48], r: Math.PI, base: .47, tilt: .2, h: 1.04, dims: '102 × 72 cm' },
+  { k: 'pt-1154', s: 'Pietre', t: 'Pietre III', wall: 'free', p: [13.55, 4.48], r: Math.PI, base: .47, tilt: .2, h: 1.04, dims: '102 × 71 cm' },
+  // — Tre modi e Pieces, intorno alla testata del setto —
+  { k: 'tm-9669', s: 'Tre modi', t: 'Tre modi III', wall: 'inner', a: 12.25, y: 1.50, h: .70, dims: '70 × 50 cm' },
+  { k: 'tm-9667', s: 'Tre modi', t: 'Tre modi I', wall: 'partE', a: 3.80, y: 1.60, h: .80, dims: '80 × 60 cm', card: 1 },
+  { k: 'tm-9668', s: 'Tre modi', t: 'Tre modi II', wall: 'partE', a: 4.38, y: 1.02, h: .30, dims: '30 × 24 cm' },
+  { k: 'pieces', s: 'Pieces', t: 'Pieces', wall: 'partN', a: 10.95, y: 1.25, h: 1.50, dims: '150 × 15 cm', fr: 'black' },
+  // — setto, lato verso l'ingresso: nicchie illuminate —
+  { k: 'ta-1145', s: 'Tipologie astratte', t: 'Senza titolo (1145)', wall: 'partW', a: 3.455, y: 1.88, h: .27, dims: '37 × 37 cm', niche: 1, fr: 'none' },
+  { k: 'ta-1144', s: 'Tipologie astratte', t: 'Senza titolo (1144)', wall: 'partW', a: 3.965, y: 1.88, h: .27, dims: '37 × 37 cm', niche: 1, fr: 'none' },
+  { k: 'ta-1143', s: 'Tipologie astratte', t: 'Senza titolo (1143)', wall: 'partW', a: 4.475, y: 1.88, h: .27, dims: '37 × 37 cm', niche: 1, fr: 'none' },
+  { k: 'ta-1142', s: 'Tipologie astratte', t: 'Senza titolo (1142)', wall: 'partW', a: 4.985, y: 1.88, h: .27, dims: '37 × 37 cm', niche: 1, fr: 'none' },
+  { k: 'ta-1146', s: 'Tipologie astratte', t: 'Senza titolo (1146)', wall: 'partW', a: 5.495, y: 1.88, h: .27, dims: '37 × 37 cm', niche: 1, fr: 'none' },
+  { k: 'ta-bf7', s: 'Tipologie astratte', t: 'BF20201012 var. 7', wall: 'partW', a: 4.475, y: .92, h: 1.0, year: '2020', tech: 'Dipinto digitale', fr: 'canvas' },
+  // — parete sud: 40X, nicchia dell'Intermezzo, Rosso Vivaldi —
+  { k: 'x-aste', s: '40X', t: 'Aste e bandiere', wall: 'south', a: 9.25, y: 1.50, h: 1.40, dims: '140 × 90 cm', fr: 'canvas', card: -1 },
+  { k: 'x-schema', s: '40X', t: '40X schema', wall: 'south', a: 8.20, y: 1.50, h: 1.19, dims: '119 × 21 cm' },
+  { k: 'x-flora', s: '40X', t: 'Repetita iuvant · flora nascosta', wall: 'south', a: 7.10, y: 2.10, h: .47, dims: '47 × 92,5 cm' },
+  { k: 'x-passeggio', s: '40X', t: 'Repetita iuvant · a passeggio', wall: 'south', a: 7.10, y: 1.50, h: .47, dims: '47 × 92,5 cm' },
+  { k: 'x-spartito', s: '40X', t: 'Repetita iuvant · spartito', wall: 'south', a: 7.10, y: .90, h: .47, dims: '47 × 92,5 cm' },
+  { k: 'intermezzo', s: 'Intermezzo lacustre', t: 'Intermezzo lacustre', wall: 'niche', a: 5.76, y: 1.45, h: .80, dims: '80 × 30 cm', panel: 1 },
+  { k: 'rv-grande', s: 'Rosso Vivaldi', t: 'Rosso Vivaldi', wall: 'south', a: 4.25, y: 1.50, h: 1.30, fr: 'canvas', card: -1 },
+  { k: 'rv-suddividere', s: 'Rosso Vivaldi', t: 'Come suddividere il quadrato in quasi quattro parti', wall: 'south', a: 2.80, y: 2.12, h: .50 },
+  { k: 'rv-unire', s: 'Rosso Vivaldi', t: 'Come unire il sotto con il sopra', wall: 'south', a: 2.80, y: 1.50, h: .50 },
+  { k: 'rv-notturno', s: 'Rosso Vivaldi', t: 'Notturno', wall: 'south', a: 2.80, y: .88, h: .50 },
+  // — sul bancone sotto le vetrine (a = z, b = x) —
+  { k: 'ri-20170802', s: 'Studi da G. Richter', t: 'Multipli, 02.08.2017', wall: 'bench', a: 6.45, b: .50, h: .48, dims: '50 × 70 cm', tech: 'Acrilico', year: '2015–18', mini: 1 },
+  { k: 'ri-20170926', s: 'Studi da G. Richter', t: 'Multipli, 26.09.2017', wall: 'bench', a: 5.60, b: .50, h: .48, dims: '50 × 70 cm', tech: 'Acrilico', year: '2015–18', mini: 1 },
+  { k: 'ri-20180424', s: 'Studi da G. Richter', t: 'Multipli, 24.04.2018', wall: 'bench', a: 4.75, b: .50, h: .48, dims: '50 × 70 cm', tech: 'Acrilico', year: '2015–18', mini: 1 },
+  // album con buste trasparenti, aperto sulla testata curva del bancone
+  { k: 'album-p1', s: 'Album da sfogliare', t: 'Album', wall: 'bench', a: 1.92, b: .80, h: .42, w: .62, pages: ['album-p1', 'album-p2'], stand: [1.95, 1.9],
+    text: 'Album con buste trasparenti, appoggiato sul bancone sotto le vetrine. Per ora si vedono solo le due pagine aperte nella foto: le altre si aggiungono appena disponibili.' },
+];
+// — PIANO INTERRATO —
+{
+  const AS = 'A stampo (monotipi)', SN = 'Solo neri', d1 = '63 × 44 cm (cornice 70 × 50)';
+  const as = (k, pid, a, t, dims, tech, year) => ({ k, s: AS, t, ...onPanel(pid, a, 1.48), h: .70, dims, tech, year, floor: 'b' });
+  const sn = (k, pid, y, t) => ({ k, s: SN, t, ...onPanel(pid, 0, y), h: .70, dims: '49,8 × 69,8 cm (cornice 70 × 90)', tech: 'Acrilico nero su carta', year: '2009', floor: 'b' });
+  ART.push(
+    as('as-121214', 'A1', -.42, 'Senza titolo, 14.12.2012', d1, 'Acrilico su carta', '2012'), as('as-1003', 'A1', .42, 'Senza titolo, 03.10.2012', d1, 'Acrilico su carta', '2012'),
+    as('as-1002', 'A2', -.42, 'Senza titolo, 02.10.2012', d1, 'Acrilico su carta', '2012'), as('as-0318', 'A2', .42, 'Senza titolo, 18.03.2013', d1, 'Acrilico su carta', '2013'),
+    as('as-1029-1', 'A3', -.42, 'Senza titolo, 29.10.2013 (1)', d1, 'Tecnica mista su carta', '2013'), as('as-1029-10', 'A3', .42, 'Senza titolo, 29.10.2013 (10)', d1, 'Acrilico e collage su carta', '2013'),
+    as('as-0418-1', 'A4', -.42, 'Senza titolo, 18.04.2011 (1)', '70 × 50 cm', 'Acrilico su carta', '2011'), as('as-0418-2', 'A4', .42, 'Senza titolo, 18.04.2011 (2)', '70 × 50 cm', 'Acrilico su carta', '2011'),
+    as('as-1004', 'A5', -.42, 'Senza titolo, 04.10.2012', '63 × 43,5 cm (cornice 70 × 50)', 'Acrilico e collage su carta', '2012'), as('as-1007', 'A5', .42, 'Senza titolo, 07.10.2012', d1, 'Acrilico su carta', '2012'),
+    sn('sn-0224-1', 'N3', 1.65, 'Senza titolo, 24.02.2009 (1)'), sn('sn-0224-7', 'N3', .75, 'Senza titolo, 24.02.2009 (7)'),
+    sn('sn-02-1', 'N2', 1.65, 'Senza titolo, 02.2009 (1)'), sn('sn-02-3', 'N2', .75, 'Senza titolo, 02.2009 (3)'),
+    sn('sn-02-5G', 'N1', 1.65, 'Senza titolo, 02.2009 (5G)'), sn('sn-03-3', 'N1', .75, 'Senza titolo, 03.2009 (3)'),
+    // Quasi dripping sui cavalletti
+    { k: 'qd-1148', s: 'Quasi dripping', t: 'Senza titolo (1148)', wall: 'free', p: [OX + 6.55, (ARCHES[0][0] + ARCHES[0][1]) / 2], r: Math.PI / 2, base: .62, tilt: .12, h: 1.02, dims: '104 × 74 cm', easel: 1, floor: 'b' },
+    { k: 'qd-2009-23', s: 'Quasi dripping', t: '2009-23', wall: 'free', p: [OX + 10.5, 2.95], r: -Math.PI / 2 - .3, base: .58, tilt: .16, h: .80, dims: '67 × 97 cm (cornice 80 × 110)', tech: 'Acrilico su carta', year: '2009', easel: 1, floor: 'b' },
+    { k: 'qd-2009-34', s: 'Quasi dripping', t: '2009-34', wall: 'free', p: [OX + 10.5, 4.6], r: -Math.PI / 2 - .3, base: .58, tilt: .16, h: .80, dims: '67 × 97 cm (cornice 80 × 110)', tech: 'Acrilico su carta', year: '2009', easel: 1, floor: 'b' },
+  );
+  // Acquerellini sul plinto: segnaposto in attesa delle immagini (DA FARE)
+  for (let i = 0; i < 8; i++) ART.push({ ph: 1, s: 'Acquerellini', t: `Acquerellino ${i + 1}`, wall: 'top', p: [OX + PLINTH.x0 + .2 + (i < 4 ? 0 : .27), PLINTH.z0 + .15 + (i % 4) * .2], y: PLINTH.top, h: .24, w: .18, floor: 'b', spin: Math.PI / 2, stand: [OX + PLINTH.x1 + .9, (PLINTH.z0 + PLINTH.z1) / 2], rot: ((i * 37) % 7 - 3) * .03 });
+}
+ART.forEach((o, i) => { o.id = i + 1; o.w = o.w || o.h * ASPECT[o.k]; o.floor = o.floor || 'g'; });
+
+/* ============================================================
+   3. RENDERER, SCENA, LUCI
+   ============================================================ */
+const isTouch = matchMedia('(pointer:coarse)').matches;
+if (isTouch) document.body.classList.add('touch');
+const cv = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.6 : 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const MAXANISO = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#1c1b1a');
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
+
+const camera = new THREE.PerspectiveCamera(isTouch ? 72 : 64, 1, 0.1, 80);
+camera.rotation.order = 'YXZ';
+const view = { x: 2.1, z: .85, yaw: -1.85, pitch: -0.04 };
+window.galleryView = view;
+
+scene.add(new THREE.HemisphereLight('#fffaf3', '#4a4743', 1.0));
+const sun = new THREE.DirectionalLight('#eef3ff', 0.35); sun.position.set(-8, 6, 4); scene.add(sun);   // luce dalle vetrine
+[[2.5, 3.8], [7.5, 2.4], [7.5, 6.3], [13.3, 2.4], [16.6, 1.0]].forEach(([x, z]) => { const l = new THREE.PointLight('#ffe9cc', 4, 7, 1.6); l.position.set(x, 2.9, z); scene.add(l); });
+
+/* ============================================================
+   4. TEXTURE PROCEDURALI
+   ============================================================ */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function tex(c, rep, srgb = true) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MAXANISO; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); } return t; }
+function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+// pavimento: piastrelle grigio antracite 60×30, posa sfalsata
+function floorTex() {
+  const [c, g] = mk(1024, 1024), r = rng(11), tw = 1024 / 4, th = 1024 / 8;
+  g.fillStyle = '#2b2a28'; g.fillRect(0, 0, 1024, 1024);
+  for (let j = 0; j < 8; j++) for (let i = -1; i < 5; i++) {
+    const x = i * tw + (j % 2) * tw / 2, v = 62 + r() * 12 | 0;
+    g.fillStyle = `rgb(${v},${v - 1},${v - 3})`; g.fillRect(x + 2, j * th + 2, tw - 4, th - 4);
+    for (let k = 0; k < 120; k++) { const q = v + (r() - .5) * 18 | 0; g.fillStyle = `rgba(${q},${q},${q - 2},.35)`; g.fillRect(x + r() * tw, j * th + r() * th, 1 + r() * 3, 1 + r() * 3); }
+  }
+  return tex(c, [W / 2.4, D / 2.4]);
+}
+// intonaco bianco leggermente irregolare (bump)
+function plasterBump() {
+  const [c, g] = mk(512, 512), r = rng(3); g.fillStyle = '#808080'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2600; i++) { const v = 100 + r() * 60 | 0, s = 2 + r() * 14; const gr = g.createRadialGradient(0, 0, 0, 0, 0, s); gr.addColorStop(0, `rgba(${v},${v},${v},.45)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`); g.save(); g.translate(r() * 512, r() * 512); g.fillStyle = gr; g.fillRect(-s, -s, 2 * s, 2 * s); g.restore(); }
+  return tex(c, [4, 4], false);
+}
+function washTex() {
+  const [c, g] = mk(256, 256), gr = g.createRadialGradient(128, 100, 0, 128, 128, 128);
+  gr.addColorStop(0, 'rgba(255,238,212,.9)'); gr.addColorStop(.45, 'rgba(255,238,212,.3)'); gr.addColorStop(1, 'rgba(255,238,212,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return tex(c);
+}
+// vetrina: grande lastra con riflessi tenui e lunetta a raggiera
+function windowTex() {
+  const [c, g] = mk(256, 512), gr = g.createLinearGradient(0, 0, 0, 512), top = 128;
+  gr.addColorStop(0, '#eef2f6'); gr.addColorStop(.3, '#d6dde3'); gr.addColorStop(1, '#aeb8c0'); g.fillStyle = gr; g.fillRect(0, 0, 256, 512);
+  const rf = g.createLinearGradient(0, 160, 256, 512); rf.addColorStop(0, 'rgba(255,255,255,0)'); rf.addColorStop(.45, 'rgba(255,255,255,.28)'); rf.addColorStop(.52, 'rgba(255,255,255,0)'); g.fillStyle = rf; g.fillRect(0, top, 256, 512 - top);
+  g.strokeStyle = '#ffffff'; g.lineWidth = 12; g.strokeRect(6, top, 244, 506 - top);
+  g.beginPath(); g.moveTo(0, top); g.lineTo(256, top); g.stroke();
+  g.lineWidth = 6; for (let a = 1; a < 6; a++) { const t = Math.PI + a / 6 * Math.PI; g.beginPath(); g.moveTo(128 + Math.cos(t) * 34, top + Math.sin(t) * 34); g.lineTo(128 + Math.cos(t) * 128, top + Math.sin(t) * 128); g.stroke(); }
+  g.beginPath(); g.arc(128, top, 34, Math.PI, 0); g.stroke(); g.lineWidth = 10; g.beginPath(); g.arc(128, top, 122, Math.PI, 0); g.stroke();
+  return tex(c);
+}
+// nicchia illuminata (finto incasso con ombra interna)
+function nicheTex() {
+  const [c, g] = mk(256, 256); g.fillStyle = '#fff4dc'; g.fillRect(0, 0, 256, 256);
+  const sides = [['left', 0, 0, 40, 0], ['right', 256, 0, 216, 0], ['top', 0, 0, 0, 40], ['bottom', 0, 256, 0, 216]];
+  sides.forEach(([, x0, y0, x1, y1]) => { const gr = g.createLinearGradient(x0, y0, x1 || x0, y1 || y0); gr.addColorStop(0, 'rgba(150,120,80,.55)'); gr.addColorStop(1, 'rgba(150,120,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); });
+  return tex(c);
+}
+
+/* ============================================================
+   5. ARCHITETTURA
+   ============================================================ */
+const bump = plasterBump();
+const mWall = new THREE.MeshStandardMaterial({ color: '#f5f4f0', roughness: .95, bumpMap: bump, bumpScale: .8 });
+const mWallVault = new THREE.MeshStandardMaterial({ color: '#f5f4f0', roughness: .95, bumpMap: bump, bumpScale: .8, side: THREE.DoubleSide });
+const mFloor = new THREE.MeshStandardMaterial({ map: floorTex(), roughness: .38, envMapIntensity: .9 });
+const mDark = new THREE.MeshStandardMaterial({ color: '#1d1c1b', roughness: .7 });
+const mStep = new THREE.MeshStandardMaterial({ color: '#3a3937', roughness: .5 });
+const mSkirt = new THREE.MeshStandardMaterial({ color: '#33322f', roughness: .5 });
+const mWhite = new THREE.MeshStandardMaterial({ color: '#f2f1ed', roughness: .6 });
+const mGrass = new THREE.MeshStandardMaterial({ color: '#2f4a22', roughness: 1 });
+const mMetal = new THREE.MeshStandardMaterial({ color: '#151515', roughness: .4, metalness: .5 });
+const solids = [], floors = [];
+function box(x0, x1, y0, y1, z0, z1, m = mWall, solid = true) { const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m); b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); scene.add(b); if (solid) solids.push(b); return b; }
+function floorPart(x0, x1, z0, z1) { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (x0 + uv.getX(i) * (x1 - x0)) / W, 1 - (z0 + (1 - uv.getY(i)) * (z1 - z0)) / D); const m = new THREE.Mesh(g, mFloor); m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); scene.add(m); floors.push(m); }
+function ceilPart(x0, x1, z0, z1) { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mWall); m.rotation.x = Math.PI / 2; m.position.set((x0 + x1) / 2, H, (z0 + z1) / 2); scene.add(m); }
+const VZ = VAULT.z1;
+
+// pavimenti e soffitti piani
+floorPart(0, STAIR.x0, 0, VZ); floorPart(0, PART.x0, VZ, D); floorPart(STAIR.x0, W, 0, STAIR.z0);
+ceilPart(0, VAULT.x0, 0, D); ceilPart(VAULT.x0, PART.x1, VZ, D);
+// trave del soffitto piano (dalle vetrine verso l'interno)
+box(0, VAULT.x0, H - .42, H, VZ - .3, VZ + .3);
+// perimetro
+box(-.3, 0, 0, H, -.3, D + .3);                                             // ovest (vetrine)
+box(-.3, VAULT.x0, 0, H, -.3, 0);                                           // nord, tratto a soffitto piano
+box(VAULT.x0, W + .3, 0, VAULT.spring, -.3, 0);                             // nord, sotto la volta
+box(W, W + .3, -3, VAULT.spring, -.3, VZ + .3);                             // est (lunetta)
+box(-.3, PART.x0, 0, H, D, D + .3);                                       // sud
+box(NICHE.x0, NICHE.x1, 0, H, D - NICHE.d, D);                              // pilastro sporgente
+box(NICHE.x0, NICHE.x1, H - .45, H, VZ, D - NICHE.d);                       // trave che parte dal pilastro
+box(NICHE.x0 - .012, NICHE.x1 + .012, 0, .08, D - NICHE.d - .012, D, mSkirt, false);
+// pilastro sporgente
+box(PIL.x0, PIL.x1, 0, VAULT.spring, 0, PIL.z1);
+// setto: basso sotto la volta, a tutta altezza verso sud; blocco interno dietro la parete sud della galleria
+box(PART.x0, PART.x1, 0, 2.65, PART.z0, VZ); box(PART.x0, PART.x1, 0, H, VZ, D + .3);
+box(PART.x1, STAIR.x0, 0, H, VZ, D + .3);
+box(STAIR.x0, W + .3, .35, H, VZ, D + .3, mWall, false);                    // architrave sopra la scala
+box(PART.x0 - .015, PART.x0, 0, 2.15, 5.9, 7.2, mDark, false);              // passaggio con gradini verso le sale retrostanti
+box(PART.x0 - .012, PART.x1 + .012, 0, .08, PART.z0 - .012, D, mSkirt, false);
+// fascia tra volta e soffitto piano (apertura della galleria verso la sala)
+box(VAULT.x0, PART.x1, VAULT.spring, H, VZ, VZ + .3, mWall, false);
+// volta a botte, lunetta di fondo e arco d'ingresso
+const vR = VZ / 2, vB = H - VAULT.spring;
+{
+  const g = new THREE.CylinderGeometry(1, 1, W - VAULT.x0, 64, 1, true, 0, Math.PI);
+  g.rotateZ(Math.PI / 2); g.scale(1, vB, vR);
+  const v = new THREE.Mesh(g, mWallVault); v.position.set((VAULT.x0 + W) / 2, VAULT.spring, vR); scene.add(v);
+  const half = new THREE.Shape(); half.moveTo(-vR, 0); half.absellipse(0, 0, vR, vB, Math.PI, 0, true); half.lineTo(-vR, 0);
+  const lun = new THREE.Mesh(new THREE.ShapeGeometry(half, 48), mWallVault); lun.rotation.y = -Math.PI / 2; lun.position.set(W, VAULT.spring, vR); scene.add(lun);
+  box(W - .02, W, 2.5, 2.78, 1.85, 3.05, mDark, false);                     // finestrella alta
+  const arch = new THREE.Shape(); arch.moveTo(-vR, 0); arch.lineTo(-vR, vB); arch.lineTo(vR, vB); arch.lineTo(vR, 0); arch.absellipse(0, 0, vR, vB, 0, Math.PI, false);
+  const af = new THREE.Mesh(new THREE.ShapeGeometry(arch, 48), mWallVault); af.rotation.y = -Math.PI / 2; af.position.set(VAULT.x0, VAULT.spring, vR); scene.add(af);
+}
+// zoccolino scuro
+box(0, W, 0, .08, 0, .012, mSkirt, false); box(0, PART.x0, 0, .08, D - .012, D, mSkirt, false); box(0, .012, 0, .08, 0, D, mSkirt, false);
+box(PART.x1, STAIR.x0, 0, .08, VZ - .012, VZ, mSkirt, false); box(PIL.x0 - .012, PIL.x1 + .012, 0, .08, 0, PIL.z1 + .012, mSkirt, false);
+// porta d'ingresso (parete ovest, angolo nord)
+box(0, .04, 0, 2.3, .3, 1.4, new THREE.MeshStandardMaterial({ color: '#5a3a24', roughness: .6 }), false);
+const manager = new THREE.LoadingManager();
+const loader = new THREE.TextureLoader(manager);
+manager.onProgress = (_, n, tot) => { document.getElementById('lb').style.width = (n / tot * 100) + '%'; document.getElementById('lt').textContent = `Opere caricate: ${n} di ${tot}`; };
+manager.onLoad = () => { const ld = document.getElementById('load'); ld.style.opacity = 0; setTimeout(() => ld.remove(), 600); };
+manager.onError = url => console.warn('Immagine non trovata', url);
+// vetrine sulla parete ovest: grandi luci rettangolari con lunetta a raggiera, tra pilastri bianchi
+{
+  const wmat = new THREE.MeshBasicMaterial({ map: windowTex(), toneMapped: false }), fmat = new THREE.MeshStandardMaterial({ color: '#fbfbf9', roughness: .5 });
+  const ww = 1.0, rh = 1.35, y0 = .8;
+  [2.45, 3.8, 5.15, 6.5].forEach(z => {
+    const sh = new THREE.Shape(); sh.moveTo(-ww / 2, 0); sh.lineTo(ww / 2, 0); sh.lineTo(ww / 2, rh); sh.absarc(0, rh, ww / 2, 0, Math.PI, false); sh.lineTo(-ww / 2, 0);
+    const g = new THREE.ShapeGeometry(sh, 32); const uv = g.attributes.uv, p = g.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / ww + .5, p.getY(i) / (rh + ww / 2));
+    const m = new THREE.Mesh(g, wmat); m.rotation.y = Math.PI / 2; m.position.set(.015, y0, z); scene.add(m);
+    const fr = new THREE.Mesh(new THREE.ShapeGeometry(sh, 32), fmat); fr.scale.set(1.08, 1.04, 1); fr.rotation.y = Math.PI / 2; fr.position.set(.008, y0 - .04, z); scene.add(fr);
+  });
+  [1.6, 2.95, 4.3, 5.65, 7.0].forEach(z => box(0, .3, 0, H, z, z + .35));       // pilastri tra le vetrine
+}
+// bancone bianco: piano profondo 85 cm con testata curva verso l'ingresso
+{
+  const sh = new THREE.Shape();
+  sh.moveTo(0, BENCH.z1); sh.lineTo(BENCH.x1, BENCH.z1); sh.lineTo(BENCH.x1, 2.5);
+  sh.bezierCurveTo(BENCH.x1, 2.15, 1.3, 2.15, 1.3, 1.8); sh.bezierCurveTo(1.3, 1.4, .7, BENCH.z0, 0, BENCH.z0); sh.lineTo(0, BENCH.z1);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: .07, bevelEnabled: false, curveSegments: 32 }); g.rotateX(Math.PI / 2);
+  const top = new THREE.Mesh(g, mWhite); top.position.y = BENCH.top; scene.add(top); solids.push(top);
+  [6.75, 5.3, 3.85, 2.6].forEach(z => box(.15, .72, 0, BENCH.top - .07, z - .09, z + .09, mWhite));
+  box(.55, 1.05, 0, BENCH.top - .07, 1.65, 1.85, mWhite);
+}
+// sul bancone, a destra: cavalletto da tavolo con due tele girate verso la vetrina
+{
+  // due tele su telaio viste da dietro (IMG_8747): tessuto bianco opaco, telaio e traverso in legno chiaro, mastio nero del cavalletto
+  const mLinen = new THREE.MeshStandardMaterial({ color: '#f0eee8', roughness: .96 }), mWood = new THREE.MeshStandardMaterial({ color: '#d9bf92', roughness: .7 });
+  const g = new THREE.Group(); g.position.set(.46, BENCH.top, 3.8); g.rotation.z = .1; scene.add(g);
+  const CW = .6, CH = .5;
+  [-1, 1].forEach(sg => {
+    const dz = sg * (CW / 2 + .012), box2 = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); };
+    box2(.012, CH, CW, 0, .31, dz, mLinen);                                              // tessuto
+    box2(.03, .028, CW, .02, .31 + CH / 2 - .014, dz, mWood); box2(.03, .028, CW, .02, .31 - CH / 2 + .014, dz, mWood);   // traverse alto/basso
+    box2(.03, CH, .028, .02, .31, dz - CW / 2 + .014, mWood); box2(.03, CH, .028, .02, .31, dz + CW / 2 - .014, mWood);   // montanti laterali
+    box2(.026, CH - .05, .024, .02, .31, dz, mWood);                                    // traverso centrale
+  });
+  [[.045, .34, .035, .66], [.11, .2, .022, .4]].forEach(([x, y, w, h]) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, .035), mMetal); b.position.set(x, y, 0); g.add(b); });
+  const ft = new THREE.Mesh(new THREE.BoxGeometry(.22, .02, .26), mMetal); ft.position.set(.07, .01, 0); g.add(ft);
+}
+// cartoline a ventaglio davanti al cavalletto (riproduzioni)
+{
+  const keys = ['x-flora', 'tm-9668', 'co-origine1', 'ddd-1161', 'rv-notturno', 'ta-1143', 'pg-9170', 'qd-1155', 'lb-alto-sx'];
+  keys.forEach((k, i) => {
+    const t = loader.load(`img/t/${k}.jpg`); t.colorSpace = THREE.SRGBColorSpace;
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(.1, .14), new THREE.MeshStandardMaterial({ map: t, roughness: .6 }));
+    c.rotation.order = 'YXZ'; c.rotation.set(-Math.PI / 2, Math.PI / 2 + (i - 4) * .12, 0);
+    c.position.set(.66 + Math.abs(i - 4) * .012, BENCH.top + .001 + i * .0004, 2.78 + i * .085); scene.add(c);
+  });
+}
+// scala verso l'interrato (scende verso sud, sotto il blocco interno)
+const nSteps = 15, run = .33, stairEnd = STAIR.z0 + nSteps * run;
+for (let i = 0; i < nSteps; i++) { const z0 = STAIR.z0 + i * run; box(STAIR.x0, W, -.18 * (i + 1) - .04, -.18 * (i + 1), z0, z0 + run, mStep, false); }
+box(STAIR.x0 - .1, STAIR.x0, -3, 0, STAIR.z0, stairEnd, mWall, false);
+box(STAIR.x0, W, -3, -2.9, STAIR.z0, stairEnd + .5, mDark, false);
+box(STAIR.x0 - .1, W + .1, -3, .35, stairEnd, stairEnd + .1, mDark, false);
+// ringhiera nera
+function railing(x0, z0, x1, z1) {
+  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / .13);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(L, .04, .04), mMetal); top.position.set((x0 + x1) / 2, 1.0, (z0 + z1) / 2); top.rotation.y = -Math.atan2(z1 - z0, x1 - x0); scene.add(top);
+  for (let i = 0; i <= n; i++) { const t = i / n; const b = new THREE.Mesh(new THREE.BoxGeometry(.015, 1.0, .015), mMetal); b.position.set(x0 + (x1 - x0) * t, .5, z0 + (z1 - z0) * t); scene.add(b); }
+}
+railing(STAIR.x0, STAIR.z0, STAIR.x0, VZ);   // ringhiera solo sul lato: la scala è accessibile dall'alto
+// pedane delle Pietre: panca bianca con erba lungo la ringhiera, cubo d'erba contro la parete della galleria
+box(15.12, 15.86, 0, .42, 1.85, 4.45, mWhite); box(15.12, 15.86, .42, .46, 1.85, 4.45, mGrass, false);
+box(13.0, 15.12, 0, .46, 4.0, VZ, mGrass);
+// binari luci e proiettori
+function trackLine(x0, z0, x1, z1, y, n) {
+  const L = Math.hypot(x1 - x0, z1 - z0), rail = new THREE.Mesh(new THREE.BoxGeometry(L, .035, .035), mMetal);
+  rail.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); rail.rotation.y = -Math.atan2(z1 - z0, x1 - x0); scene.add(rail);
+  for (let i = 0; i < n; i++) { const t = (i + .5) / n, s = new THREE.Mesh(new THREE.CylinderGeometry(.035, .03, .13, 12), mMetal); s.position.set(x0 + (x1 - x0) * t, y - .1, z0 + (z1 - z0) * t); s.rotation.z = .5; scene.add(s); }
+}
+trackLine(.6, 1.3, VAULT.x0 - .3, 1.3, H - .02, 4); trackLine(.9, 6.4, PART.x0 - .4, 6.4, H - .02, 8);
+trackLine(VAULT.x0 + .3, 1.4, W - .4, 1.4, 3.2, 12); trackLine(VAULT.x0 + .3, 3.4, STAIR.x0 - .3, 3.4, 3.2, 9);
+
+/* ============================================================
+   6. OPERE
+   ============================================================ */
+const wash = washTex(), nicheT = nicheTex();
+const clickables = [];
+const M = {
+  white: new THREE.MeshStandardMaterial({ color: '#f7f6f2', roughness: .5 }),
+  black: new THREE.MeshStandardMaterial({ color: '#151515', roughness: .45 }),
+  canvas: new THREE.MeshStandardMaterial({ color: '#e6e2da', roughness: .8 }),
+  card: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .6 }),
+  panel: new THREE.MeshStandardMaterial({ color: '#d3d7d8', roughness: .3, metalness: .05 }),
+};
+
+/* ============================================================
+   5b. PIANO INTERRATO — pietra a vista, archi, linoleum blu, pannelli beige
+   ============================================================ */
+const BX = x => OX + x;
+// muratura in pietra: conci irregolari grigio-bruni con malta (colore + rilievo)
+function stoneMaps() {
+  const S = 1024, r = rng(21), [c, g] = mk(S, S), [bc, bg] = mk(S, S);
+  g.fillStyle = '#58534c'; g.fillRect(0, 0, S, S); bg.fillStyle = '#2e2e2e'; bg.fillRect(0, 0, S, S);
+  for (let i = 0; i < 1500; i++) { const v = 70 + r() * 40 | 0; g.fillStyle = `rgba(${v},${v - 3},${v - 8},.5)`; g.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 3); }
+  for (let i = 0; i < 950; i++) {
+    const x = r() * S, y = r() * S, rw = 10 + r() * 26, rh = 7 + r() * 17, rot = (r() - .5) * .9, v = 46 + r() * 52 | 0, warm = r() < .6;
+    const pts = []; for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2, j = .75 + r() * .4; pts.push([Math.cos(a) * rw * j, Math.sin(a) * rh * j]); }
+    for (const [ctx, isBump] of [[g, 0], [bg, 1]]) for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
+      ctx.save(); ctx.translate(x + ox, y + oy); ctx.rotate(rot); ctx.beginPath(); pts.forEach(([px, py], k) => k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.closePath();
+      if (isBump) { const gr = ctx.createRadialGradient(-rw * .2, -rh * .2, 1, 0, 0, Math.max(rw, rh)); gr.addColorStop(0, '#e8e8e8'); gr.addColorStop(1, '#8a8a8a'); ctx.fillStyle = gr; }
+      else { const gr = ctx.createRadialGradient(-rw * .3, -rh * .3, 1, 0, 0, Math.max(rw, rh)); gr.addColorStop(0, warm ? `rgb(${v + 30},${v + 22},${v + 10})` : `rgb(${v + 22},${v + 22},${v + 26})`); gr.addColorStop(1, warm ? `rgb(${v},${v - 6},${v - 14})` : `rgb(${v - 8},${v - 8},${v - 4})`); ctx.fillStyle = gr; }
+      ctx.fill(); ctx.restore();
+    }
+  }
+  return { map: tex(c, [1, 1]), bump: tex(bc, [1, 1], false) };
+}
+// intonaco grezzo / cemento dei pilastri e del muro ad archi
+function roughMaps() {
+  const S = 512, r = rng(5), [c, g] = mk(S, S), [bc, bg] = mk(S, S);
+  g.fillStyle = '#8d877e'; g.fillRect(0, 0, S, S); bg.fillStyle = '#808080'; bg.fillRect(0, 0, S, S);
+  for (let i = 0; i < 9000; i++) { const x = r() * S, y = r() * S, s = .6 + r() * 2.4, v = 105 + r() * 70 | 0, a = .12 + r() * .25;
+    g.fillStyle = `rgba(${v},${v - 4},${v - 10},${a})`; g.beginPath(); g.ellipse(x, y, s, s * (.4 + r() * .6), r() * 3, 0, 7); g.fill();
+    bg.fillStyle = `rgba(${v + 40},${v + 40},${v + 40},${a + .1})`; bg.beginPath(); bg.ellipse(x, y, s, s * .7, r() * 3, 0, 7); bg.fill(); }
+  for (let i = 0; i < 40; i++) { const x = r() * S, y = r() * S, s = 10 + r() * 40, gr = g.createRadialGradient(x, y, 0, x, y, s); gr.addColorStop(0, `rgba(${r() < .5 ? '70,62,52' : '170,165,155'},.18)`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - s, y - s, 2 * s, 2 * s); }
+  for (let i = 0; i < 26; i++) { const x = r() * S, y = r() * S, s = 4 + r() * 9; g.fillStyle = `rgba(55,48,40,${.3 + r() * .3})`; g.beginPath(); g.ellipse(x, y, s, s * .65, r() * 3, 0, 7); g.fill(); }
+  return { map: tex(c, [1, 1]), bump: tex(bc, [1, 1], false) };
+}
+// linoleum blu marmorizzato
+function linoTex() {
+  const S = 1024, r = rng(9), [c, g] = mk(S, S); g.fillStyle = '#5b7db3'; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 2600; i++) { const x = r() * S, y = r() * S, l = 20 + r() * 120, light = r() < .5; g.strokeStyle = light ? `rgba(170,195,230,${.06 + r() * .12})` : `rgba(40,62,110,${.06 + r() * .12})`; g.lineWidth = 1 + r() * 3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l * .5, y + (r() - .5) * 14, x + l, y + (r() - .5) * 8); g.stroke(); }
+  return tex(c, [BS.W / 3, BS.D / 3]);
+}
+function pebbleTex() {
+  const [c, g] = mk(512, 64), r = rng(4); g.fillStyle = '#5c5750'; g.fillRect(0, 0, 512, 64);
+  for (let i = 0; i < 420; i++) { const v = 150 + r() * 90 | 0; g.fillStyle = `rgb(${v},${v - 6},${v - 14})`; g.beginPath(); g.ellipse(r() * 512, r() * 64, 3 + r() * 6, 2 + r() * 4, r() * 3, 0, 7); g.fill(); }
+  const t = tex(c); t.wrapS = THREE.RepeatWrapping; return t;
+}
+const STN = stoneMaps(), RGH = roughMaps();
+function stoneMat(rx, ry) { const m = new THREE.MeshStandardMaterial({ map: STN.map.clone(), bumpMap: STN.bump.clone(), bumpScale: 4, roughness: .96 }); [m.map, m.bumpMap].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.needsUpdate = true; }); return m; }
+function roughMat(rx, ry) { const m = new THREE.MeshStandardMaterial({ map: RGH.map.clone(), bumpMap: RGH.bump.clone(), bumpScale: 2.5, roughness: .97 }); [m.map, m.bumpMap].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.needsUpdate = true; }); return m; }
+const mLino = new THREE.MeshStandardMaterial({ map: linoTex(), roughness: .45, envMapIntensity: .7 });
+const mConc = roughMat(3, 3); mConc.color.set('#d8d5ce');
+const mBeige = new THREE.MeshStandardMaterial({ color: '#cbc2b2', roughness: .92 });
+const mPlate = new THREE.MeshStandardMaterial({ color: '#3d3b38', roughness: .6 });
+const mPipe = new THREE.MeshStandardMaterial({ color: '#dcdad4', roughness: .5 });
+const mEasel = new THREE.MeshStandardMaterial({ color: '#8a6a45', roughness: .7 });
+{
+  const H2 = BS.H, D2 = BS.D, AL = ALCOVE, st = BSTAIR;
+  // pavimento in linoleum (sala + rientranza della scala) e soffitto in cemento con travi bianche
+  [[0, BS.W, 0, D2], [BS.W, AL.x1, AL.z0, AL.z1]].forEach(([x0, x1, z0, z1]) => { const f = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mLino); f.rotation.x = -Math.PI / 2; f.position.set(BX((x0 + x1) / 2), 0, (z0 + z1) / 2); scene.add(f); floors.push(f); });
+  [[0, BS.W, 0, D2], [BS.W, AL.x1, AL.z0, AL.z1]].forEach(([x0, x1, z0, z1]) => { const c = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mConc); c.rotation.x = Math.PI / 2; c.position.set(BX((x0 + x1) / 2), H2, (z0 + z1) / 2); scene.add(c); });
+  [1.3, 2.9, 4.4, 8.4, 9.9].forEach(x => box(BX(x - .09), BX(x + .09), H2 - .26, H2, 0, D2, mWhite, false));
+  // muri perimetrali in pietra (dalla pianta: sud più arretrato a ovest dell'arcata)
+  box(BX(-.4), BX(0), 0, H2, -.4, D2 + .4, stoneMat(D2 / 1.8, H2 / 1.8));
+  box(BX(-.4), BX(AL.x1 + .4), 0, H2, -.4, 0, stoneMat(BS.W / 1.8, H2 / 1.8));
+  box(BX(-.4), BX(BS.tx1), 0, H2, D2, D2 + .4, stoneMat(BS.tx1 / 1.8, H2 / 1.8));
+  box(BX(BS.tx1), BX(BS.W + .05), 0, H2, BS.Dse, D2 + .4, stoneMat((BS.W - BS.tx1) / 1.8, H2 / 1.8));
+  box(BX(BS.W), BX(BS.W + .05), 0, H2, 0, AL.z0, stoneMat(.8, H2 / 1.8));
+  // rientranza dove sbuca la scala
+  box(BX(BS.W), BX(AL.x1 + .4), 0, H2, AL.z0 - .3, AL.z0, stoneMat(.8, H2 / 1.8));
+  box(BX(AL.x1), BX(AL.x1 + .4), 0, H2 + .6, AL.z0, BS.D, stoneMat((BS.D - AL.z0) / 1.8, (H2 + .6) / 1.8));
+  // pilastro sulla parete ovest
+  // pilastro sulla parete ovest (IMG_8731): poco profondo, dritto fino a ~1,35 m, poi si allarga su entrambi i lati come imposta delle volte
+  const [px0, px1, pz0, pz1] = BS.pier;
+  { const F = BS.pierFlare, Y = BS.pierSpring, P = (z, y) => new THREE.Vector2(-z, y), sh = new THREE.Shape();
+    sh.moveTo(-pz0, 0); sh.lineTo(-pz1, 0); sh.lineTo(-pz1, Y);
+    sh.quadraticCurveTo(-pz1, H2, -(pz1 + F), H2); sh.lineTo(-(pz0 - F), H2); sh.quadraticCurveTo(-pz0, H2, -pz0, Y); sh.lineTo(-pz0, 0);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: px1 - px0, bevelEnabled: false, curveSegments: 20 }); g.rotateY(Math.PI / 2);
+    const m = new THREE.Mesh(g, roughMat(.8, .8)); m.position.set(BX(px0), 0, 0); scene.add(m); }
+  // arcata centrale: pilastro isolato con due archi verso il muro nord e verso la sporgenza del muro sud
+  const segs = [[0, ARCHES[0][0]], [ARCHES[0][1], ARCHES[1][0]], [ARCHES[1][1], D2]];
+  segs.forEach(([z0, z1]) => box(BX(BS.tx0), BX(BS.tx1), 0, H2, z0, z1, roughMat((z1 - z0) / 1.2, H2 / 1.2)));
+  const springY = 2.2;
+  ARCHES.forEach(([z0, z1]) => {
+    const w = z1 - z0, sh = new THREE.Shape();
+    sh.moveTo(0, H2); sh.lineTo(w, H2); sh.lineTo(w, springY); sh.absarc(w / 2, springY, w / 2, 0, Math.PI, false); sh.lineTo(0, H2);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: BS.tx1 - BS.tx0, bevelEnabled: false, curveSegments: 24 }); g.rotateY(Math.PI / 2);
+    const m = new THREE.Mesh(g, roughMat(.6, .4)); m.position.set(BX(BS.tx0), 0, z0 + w); scene.add(m);
+  });
+  // fascia di ciottoli alla base dei muri
+  const peb = new THREE.MeshStandardMaterial({ map: pebbleTex(), roughness: .9 });
+  const strip = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), m = new THREE.Mesh(new THREE.PlaneGeometry(L, .2), peb.clone()); m.material.map = peb.map.clone(); m.material.map.repeat.set(L / 1.6, 1); m.material.map.needsUpdate = true; m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, -Math.atan2(z1 - z0, x1 - x0), 0); m.position.set(BX((x0 + x1) / 2), .004, (z0 + z1) / 2); scene.add(m); };
+  strip(0, .1, BS.W, .1); strip(.1, 0, .1, pz0); strip(.1, pz1, .1, D2); strip(0, D2 - .1, BS.tx0, D2 - .1); strip(BS.tx1, BS.Dse - .1, BS.W, BS.Dse - .1); strip(BS.W - .1, .2, BS.W - .1, AL.z0); strip(BS.W - .1, AL.z1 + .5, BS.W - .1, BS.Dse);
+  // tubazioni bianche in alto
+  const pipe = (x0, z0, x1, z1, y, rad) => { const L = Math.hypot(x1 - x0, z1 - z0), m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, L, 12), mPipe); m.rotation.order = 'YXZ'; m.rotation.set(0, -Math.atan2(z1 - z0, x1 - x0), Math.PI / 2); m.position.set(BX((x0 + x1) / 2), y, (z0 + z1) / 2); scene.add(m); };
+  pipe(0, .14, BS.W, .14, 2.85, .055); pipe(.14, 0, .14, pz0, 2.75, .045);
+  // scala aperta verso la sala (come in IMG_8728): sale verso sud lungo il muro est fino al pianerottolo con la porta verde
+  { const run = (st.z1 - st.z0) / st.steps, rise = .19, LT = rise * st.steps, LZ = BS.D - .3, CY = H2 + .6;
+    for (let i = 0; i < st.steps; i++) box(BX(BS.W), BX(st.x1), 0, rise * (i + 1), st.z0 + i * run, st.z1, mStep, false);
+    box(BX(BS.W), BX(st.x1), 0, LT, st.z1, LZ, mStep, false);                                   // pianerottolo
+    box(BX(BS.W), BX(st.x1 + .4), 0, CY, LZ, BS.D + .4, stoneMat(1, CY / 1.8));                  // muro di fondo del pianerottolo
+    box(BX(BS.W - .02), BX(BS.W + .05), H2, CY, AL.z1, LZ, mConc, false);                         // gradino del soffitto sopra la scala
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(st.x1 - BS.W, LZ - AL.z1), mConc); sc.rotation.x = Math.PI / 2; sc.position.set(BX((BS.W + st.x1) / 2), CY, (AL.z1 + LZ) / 2); scene.add(sc);
+    // porta verde aperta sul muro est del pianerottolo
+    const dz0 = st.z1 + .35, dz1 = dz0 + .9, dY = LT + 2.05;
+    box(BX(st.x1 - .01), BX(st.x1 + .02), LT, Math.min(dY, CY), dz0, dz1, mDark, false);
+    const mGreen = new THREE.MeshStandardMaterial({ color: '#2f6b62', roughness: .5 });
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(.04, Math.min(dY, CY) - LT, .9), mGreen); leaf.position.set(BX(st.x1 - .46), (LT + Math.min(dY, CY)) / 2, dz1 + .02); leaf.rotation.y = Math.PI / 2; scene.add(leaf);
+    // ringhiera sul lato sala: corrimano inox e montanti neri
+    const mRail = new THREE.MeshStandardMaterial({ color: '#b9bcbd', roughness: .35, metalness: .6 }), mBar = new THREE.MeshStandardMaterial({ color: '#1d1d1d', roughness: .5 });
+    const xr = BX(BS.W + .04), seg = (za, ya, zb, yb, r, m) => { const L = Math.hypot(zb - za, yb - ya), c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 8), m); c.position.set(xr, (ya + yb) / 2, (za + zb) / 2); c.rotation.x = Math.atan2(zb - za, yb - ya); scene.add(c); };
+    const z0 = st.z0 + .05, z1 = st.z1, y0 = rise + .95, y1 = LT + .95;
+    seg(z0, y0, z1, y1, .022, mRail); seg(z0, y0 - .45, z1, y1 - .45, .012, mBar); seg(z1, y1, LZ, y1, .022, mRail);
+    for (let z = z0; z <= LZ + .001; z += .12) { const yb = z < z1 ? rise * (Math.floor((z - st.z0) / run) + 1) : LT, yt = z < z1 ? y0 + (y1 - y0) * (z - z0) / (z1 - z0) : y1; seg(z, yb, z + .0001, yt, .009, mBar); }
+  }
+  // pannelli beige con piastra scura a terra
+  Object.values(BPANELS).forEach(P => {
+    const g = new THREE.Group(); g.position.set(BX(P.x), 0, P.z); g.rotation.y = P.r; scene.add(g);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.0, .03), mBeige); b.position.y = 1.2; g.add(b); solids.push(b);
+    const pl = new THREE.Mesh(new THREE.BoxGeometry(1.85, .012, .45), mPlate); pl.position.set(0, .006, .22); g.add(pl);
+  });
+  // plinto bianco degli Acquerellini, con cartoncino in piedi
+  box(BX(PLINTH.x0), BX(PLINTH.x1), 0, PLINTH.top, PLINTH.z0, PLINTH.z1, mWhite);
+  { const c = new THREE.Mesh(new THREE.BoxGeometry(.3, .42, .008), mWhite); c.position.set(BX(PLINTH.x0 + .06), PLINTH.top + .2, (PLINTH.z0 + PLINTH.z1) / 2); c.rotation.set(0, Math.PI / 2, 0); c.rotateX(-.18); scene.add(c);
+    const [cc, cg] = mk(128, 180); cg.fillStyle = '#fff'; cg.fillRect(0, 0, 128, 180); const rr = rng(3); for (let i = 0; i < 8; i++) { cg.fillStyle = `hsl(${rr() * 360},40%,${45 + rr() * 20}%)`; cg.fillRect(18 + (i % 2) * 50, 14 + (i >> 1) * 40, 42, 32); }
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(.28, .4), new THREE.MeshStandardMaterial({ map: tex(cc), roughness: .8 })); f.position.set(0, 0, .005); c.add(f); }
+  // cavalletti in legno
+  // luci dell'interrato
+  [[2.4, 1.8], [2.4, 5.6], [9.0, 1.8], [9.0, 5.4], [7.6, 1.1], [1.7, 3.9], [11.6, 1.9]].forEach(([x, z]) => { const l = new THREE.PointLight('#ffe2bd', 2.4, 6.5, 1.6); l.position.set(BX(x), 2.75, z); scene.add(l); });
+  [[1.0, .8, 1.0, 6.6], [3.6, .8, 3.6, 6.6], [9.0, .8, 9.0, 6.2]].forEach(([x0, z0, x1, z1]) => {
+    const L = z1 - z0, rail = new THREE.Mesh(new THREE.BoxGeometry(.035, .035, L), mPipe); rail.position.set(BX(x0), H2 - .3, (z0 + z1) / 2); scene.add(rail);
+    for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.CylinderGeometry(.04, .035, .15, 12), mPipe); s.position.set(BX(x0), H2 - .42, z0 + (i + .5) / 4 * L); s.rotation.x = .5; scene.add(s); }
+  });
+}
+
+// segnaposto per le opere di cui manca ancora l'immagine
+function phCanvas(o) {
+  const ar = o.w / o.h, cw = ar >= 1 ? 384 : Math.round(384 * ar), ch = ar >= 1 ? Math.round(384 / ar) : 384, [c, g] = mk(cw, ch), r = rng(o.id * 977);
+  g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, cw, ch);
+  for (let i = 0; i < 14; i++) { const x = r() * cw, y = r() * ch, rad = 20 + r() * 60, gr = g.createRadialGradient(x, y, 0, x, y, rad), col = `hsla(${r() * 360},45%,60%,`; gr.addColorStop(0, col + '.35)'); gr.addColorStop(1, col + '0)'); g.fillStyle = gr; g.fillRect(0, 0, cw, ch); }
+  g.fillStyle = 'rgba(60,55,50,.7)'; g.font = `600 ${Math.round(cw / 11)}px "Titillium Web", sans-serif`; g.textAlign = 'center'; g.fillText('Immagine', cw / 2, ch / 2 - 4); g.fillText('da fornire', cw / 2, ch / 2 + cw / 10);
+  return c;
+}
+// opere appoggiate in piano (tavolo, plinto): se due fogli si sovrappongono, quello più piccolo sta sopra — strato dedicato per evitare lo z-fighting
+const FLAT = ART.filter(o => o.wall === 'bench' || o.wall === 'top');
+const flatXZ = o => o.wall === 'bench' ? [o.b, o.a] : [o.p[0], o.p[1]];
+FLAT.forEach(o => {
+  const [x, z] = flatXZ(o), ro = Math.hypot(o.w, o.h) / 2 * .8;
+  o.layer = FLAT.filter(q => q !== o && q.wall === o.wall && q.floor === o.floor && q.w * q.h >= o.w * o.h && (q.w * q.h > o.w * o.h || ART.indexOf(q) < ART.indexOf(o))
+    && Math.hypot(flatXZ(q)[0] - x, flatXZ(q)[1] - z) < ro + Math.hypot(q.w, q.h) / 2 * .8).length;
+});
+ART.forEach(o => {
+  const flat = o.wall === 'bench' || o.wall === 'top';
+  const g = new THREE.Group(); g.rotation.order = 'YXZ';
+  let r = 0;
+  if (o.wall === 'bench') { g.position.set(o.b, BENCH.top + .004 + o.layer * .0015, o.a); g.rotation.set(-Math.PI / 2, Math.PI / 2, 0); }
+  else if (o.wall === 'top') { g.position.set(o.p[0], o.y + .004 + o.layer * .0015, o.p[1]); g.rotation.set(-Math.PI / 2, 0, (o.spin || 0) + (o.rot || 0)); }
+  else if (o.wall === 'at') { r = o.r; g.position.set(o.p[0], o.y, o.p[1]); g.rotation.y = r; }
+  else if (o.wall === 'free') { r = o.r; const yc = o.base + o.h / 2 * Math.cos(o.tilt) + .03; g.position.set(o.p[0], yc, o.p[1]); g.rotation.set(-o.tilt, r, 0); }
+  else { const w = WALLS[o.wall](o.a); r = w.r; g.position.set(w.p[0], o.y, w.p[1]); g.rotation.y = r; }
+
+  let map;
+  if (o.ph) { const c = phCanvas(o); map = tex(c); o.thumb = o.full = c.toDataURL('image/jpeg', .85); }
+  else { o.thumb = o.src || `img/t/${o.k}.jpg`; o.full = o.src || `img/f/${o.k}.jpg`; map = loader.load(o.thumb); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = MAXANISO; }
+  if (o.easel) {
+    // cavalletto in legno: due montanti anteriori, uno posteriore, mensola
+    const e = new THREE.Group(); e.position.set(o.p[0], 0, o.p[1]); e.rotation.y = o.r; scene.add(e);
+    const leg = (x, z, rx, rz, L) => { const m = new THREE.Mesh(new THREE.BoxGeometry(.035, L, .035), mEasel); m.position.set(x, L / 2 * Math.cos(rx), z); m.rotation.set(rx, 0, rz); e.add(m); };
+    const Lh = o.base + o.h + .15; leg(-o.w * .3, -.02, -o.tilt, .04, Lh); leg(o.w * .3, -.02, -o.tilt, -.04, Lh); leg(0, -.45, .28, 0, Lh * .95);
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(o.w * .9, .03, .07), mEasel); sh.position.set(0, o.base, .03); e.add(sh);
+    (window.__easels = window.__easels || []).push([o.p[0], o.p[1]]);
+  }
+
+  let z0 = o.off || 0;
+  if (o.panel) { const pn = new THREE.Mesh(new THREE.BoxGeometry(.6, 1.75, .012), M.panel); pn.position.set(0, 1.03 - o.y, .03); g.add(pn); z0 = .037; }   // lastra in plexi opaco su distanziali
+  if (o.niche) { const nb = new THREE.Mesh(new THREE.PlaneGeometry(.34, .34), new THREE.MeshBasicMaterial({ map: nicheT, toneMapped: false })); nb.position.z = .003; g.add(nb); z0 = .006; }
+  const fr = o.fr || (flat ? 'none' : 'white');
+  if (fr !== 'none') {
+    const fw = fr === 'canvas' ? 0 : .018, depth = fr === 'canvas' ? .035 : .028;
+    const f = new THREE.Mesh(new THREE.BoxGeometry(o.w + 2 * fw, o.h + 2 * fw, depth), M[fr]); f.position.z = z0 + depth / 2; g.add(f);
+    f.userData.art = o; clickables.push(f); z0 += depth + .001;
+  } else z0 += .002;
+  if (o.pages) {
+    // due pagine affiancate dentro buste lucide, su una cartella bianca
+    o.pages.forEach((pg, i) => {
+      const t = i ? loader.load(`img/t/${pg}.jpg`) : map; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = MAXANISO;
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(o.w / 2 - .006, o.h), new THREE.MeshStandardMaterial({ map: t, roughness: .22, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: .1 }));
+      p.position.set((i ? 1 : -1) * o.w / 4, 0, .009); g.add(p); p.userData.art = o; clickables.push(p);
+    });
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(o.w + .03, o.h + .03, .008), M.white); cover.position.z = .004; g.add(cover); cover.userData.art = o; clickables.push(cover);
+  } else {
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.MeshStandardMaterial({ map, roughness: .78, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: o.niche ? .55 : flat ? .12 : .2, transparent: !!o.cut, alphaTest: o.cut ? .4 : 0, polygonOffset: flat, polygonOffsetFactor: -(1 + (o.layer || 0)), polygonOffsetUnits: -4 * (1 + (o.layer || 0)) }));
+    pic.position.z = z0 + (o.wall === 'bench' ? .005 : 0); g.add(pic);   // sul bancone la tavola sta sopra il pannello bianco (faccia a +.002): niente superfici coincidenti pic.userData.art = o; clickables.push(pic);
+    // cornice a giorno (vetro + pannello) per le tavole appoggiate sul bancone, con la piccola serie dei multipli dietro
+    if (o.wall === 'bench') { const cf = new THREE.Mesh(new THREE.BoxGeometry(o.w + .02, o.h + .02, .008), M.white); cf.position.z = -.002; g.add(cf); }
+    if (o.mini) { const m2 = new THREE.Mesh(new THREE.PlaneGeometry(o.w * .45, o.h * .45), new THREE.MeshStandardMaterial({ map, roughness: .7 })); m2.position.set(0, o.h / 2 + .1, .006); m2.material.polygonOffset = true; m2.material.polygonOffsetFactor = m2.material.polygonOffsetUnits = -2; g.add(m2); }
+  }
+  if (!flat && !o.niche && !o.cut) {
+    const wl = new THREE.Mesh(new THREE.PlaneGeometry(o.w * 1.5 + .9, o.h * 1.5 + 1.1), new THREE.MeshBasicMaterial({ map: wash, transparent: true, opacity: .32, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    wl.position.set(0, .12, .004); g.add(wl);
+  }
+  if (o.card) { const c = new THREE.Mesh(new THREE.BoxGeometry(.11, .15, .004), M.card); c.position.set(o.card * (o.w / 2 + .2), 1.45 - o.y, .002); g.add(c); }
+  scene.add(g);
+  o.center = new THREE.Vector3(); g.getWorldPosition(o.center);
+  o.approach = o.wall === 'top' ? (o.spin ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1)) : flat ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), r);
+});
+
+/* ============================================================
+   7. COLLISIONI
+   ============================================================ */
+const R = .32;
+const BLOCKS = [[PART.x0, PART.x1, PART.z0, D], [PART.x1, W, VAULT.z1, D], [STAIR.x0 - .02, STAIR.x0 + .02, STAIR.z0, VAULT.z1], [PIL.x0, PIL.x1, 0, PIL.z1], [NICHE.x0, NICHE.x1, D - NICHE.d, D], [0, BENCH.x1, BENCH.z0, BENCH.z1], [BENCH.x1, 1.3, BENCH.z0, 2.4], [13.0, 15.12, 4.0, VAULT.z1], [15.12, 15.9, 1.85, 4.45]];
+const BBLOCKS = [[BS.tx0, BS.tx1, 0, ARCHES[0][0]], [BS.tx0, BS.tx1, ARCHES[0][1], ARCHES[1][0]], [BS.tx0, BS.tx1, ARCHES[1][1], BS.D], BS.pier, [BS.tx1, BS.W, BS.Dse, BS.D], [PLINTH.x0, PLINTH.x1, PLINTH.z0, PLINTH.z1],
+  ...Object.values(BPANELS).map(P => Math.abs(Math.sin(P.r)) > .5 ? [P.x - .06, P.x + .06, P.z - .9, P.z + .9] : [P.x - .9, P.x + .9, P.z - .06, P.z + .06]),
+  ...(window.__easels || []).map(([x, z]) => [x - OX - .35, x - OX + .35, z - .35, z + .35])];
+function bFree(x, z) {
+  if (x > BS.W - R - .02 && x < ALCOVE.x1 - R && z > ALCOVE.z0 + R && z < ALCOVE.z1 + .55) return true;   // rientranza e piede della scala
+  if (x < R || x > BS.W - R || z < R || z > BS.D - R) return false;
+  return !BBLOCKS.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
+}
+function free(x, z) {
+  if (x > OX - 5) return bFree(x - OX, z);
+  if (x < R || x > W - R || z < R || z > D - R) return false;
+  return !BLOCKS.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R);
+}
+function nearestFree(x, z) {
+  if (free(x, z)) return [x, z];
+  for (let rr = .1; rr < 3; rr += .1) for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2, px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr; if (free(px, pz)) return [px, pz]; }
+  return [view.x, view.z];
+}
+// se il visitatore si trova in un punto non calpestabile, lo riporta al punto libero più vicino
+{ const [fx, fz] = nearestFree(view.x, view.z); view.x = fx; view.z = fz; }
+function moveBy(dx, dz) { if (free(view.x + dx, view.z + dz)) { view.x += dx; view.z += dz; return true; } let ok = false; if (free(view.x + dx, view.z)) { view.x += dx; ok = true; } if (free(view.x, view.z + dz)) { view.z += dz; ok = true; } return ok; }
+
+/* ============================================================
+   8. INTERAZIONE
+   ============================================================ */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const marker = new THREE.Mesh(new THREE.RingGeometry(.18, .24, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .8, depthWrite: false }));
+marker.rotation.x = -Math.PI / 2; marker.visible = false; scene.add(marker);
+let walkTo = null, glide = null, hoverArt = null;
+const keys = {}, joy = { x: 0, y: 0, id: null };
+const drag = new Map();
+const tip = document.getElementById('tip');
+const pickables = [...clickables, ...floors, ...solids];
+
+function pickAt(cx, cy) {
+  ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  return ray.intersectObjects(pickables, false)[0] || null;
+}
+// --- cambio piano: frecce sulla scala e pulsante in alto ---
+const SPAWN = { g: { x: 15.2, z: 1.15, yaw: Math.PI / 2 + .25, pitch: -.05 }, b: { x: OX + 11.65, z: 1.97, yaw: Math.PI / 2, pitch: -.02 } };
+const floorOf = x => x > OX - 5 ? 'b' : 'g';
+function hotspot(text, x, y, z, go) {
+  const [c, g] = mk(512, 128); g.fillStyle = 'rgba(20,20,20,.82)'; g.beginPath(); g.roundRect(4, 4, 504, 120, 60); g.fill();
+  g.fillStyle = '#fff'; g.font = '600 50px "Titillium Web", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 66);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(c), transparent: true })); sp.scale.set(1.1, .275, 1); sp.position.set(x, y, z); sp.renderOrder = 5; sp.userData.go = go; scene.add(sp); pickables.push(sp); return sp;
+}
+hotspot('↓  Interrato', STAIR.x0 + .8, 1.45, STAIR.z0 + 1.2, 'b');
+hotspot('↑  Piano terra', OX + (BSTAIR.x0 + BSTAIR.x1) / 2, 1.9, BSTAIR.z0 + .9, 'g');
+let switching = false;
+function switchFloor(f, cb) {
+  const fade = document.getElementById('fade'); fade.style.opacity = 1; walkTo = null; glide = null; marker.visible = false;
+  setTimeout(() => { Object.assign(view, SPAWN[f]); updateFloorUI(); fade.style.opacity = 0; cb && setTimeout(cb, 250); }, 380);
+}
+function updateFloorUI() {
+  const f = floorOf(view.x);
+  document.querySelectorAll('#floorMenu button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.f === f)));
+}
+function goToArt(o, then) {
+  if (floorOf(o.center.x) !== floorOf(view.x)) { switchFloor(floorOf(o.center.x), () => goToArt(o, then)); return; }
+  const size = Math.max(o.w, o.h);
+  const d = THREE.MathUtils.clamp(size * 1.6 + .7, 1.3, 3.2);
+  const ideal = o.stand ? o.stand : o.wall === 'bench' ? [BENCH.x1 + .55, o.center.z] : [o.center.x + o.approach.x * d, o.center.z + o.approach.z * d];
+  const [tx, tz] = nearestFree(...ideal);
+  const dx = o.center.x - tx, dz = o.center.z - tz;
+  const yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(o.center.y - EYE, Math.hypot(dx, dz));
+  let dy = yaw - view.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  glide = { t: 0, dur: Math.min(1.6, .6 + Math.hypot(tx - view.x, tz - view.z) * .14), from: { ...view }, to: { x: tx, z: tz, yaw: view.yaw + dy, pitch }, then };
+  walkTo = null;
+}
+
+cv.addEventListener('pointerdown', e => {
+  if (glide) return;
+  cv.setPointerCapture(e.pointerId);
+  drag.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
+});
+cv.addEventListener('pointermove', e => {
+  const d = drag.get(e.pointerId);
+  if (d) {
+    const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; d.moved += Math.abs(dx) + Math.abs(dy);
+    if (d.moved > 6 && drag.size === 1) { const k = isTouch ? .0055 : .0032; view.yaw += dx * k; view.pitch = THREE.MathUtils.clamp(view.pitch + dy * k, -1.1, 1.1); hideHint(); }
+    return;
+  }
+  if (e.pointerType !== 'mouse') return;
+  const h = pickAt(e.clientX, e.clientY);
+  hoverArt = h?.object.userData.art || null;
+  const onFloor = h && floors.includes(h.object);
+  cv.style.cursor = hoverArt || h?.object.userData.go ? 'pointer' : (onFloor ? 'crosshair' : 'grab');
+  if (onFloor) { marker.visible = true; marker.position.set(h.point.x, .01, h.point.z); } else if (!walkTo) marker.visible = false;
+  if (hoverArt) { tip.innerHTML = ''; const b = document.createElement('b'); b.textContent = hoverArt.t; tip.append(b, hoverArt.s); tip.style.left = Math.min(e.clientX + 14, innerWidth - 270) + 'px'; tip.style.top = e.clientY + 14 + 'px'; tip.style.opacity = 1; } else tip.style.opacity = 0;
+});
+function endDrag(e) {
+  const d = drag.get(e.pointerId); drag.delete(e.pointerId); if (!d || d.moved > 8 || e.type === 'pointercancel') return;
+  const h = pickAt(e.clientX, e.clientY); if (!h) return;
+  const o = h.object.userData.art;
+  if (h.object.userData.go) { switchFloor(h.object.userData.go); return; }
+  if (o) { hideHint(); tip.style.opacity = 0; goToArt(o, () => openModal(o)); }
+  else if (floors.includes(h.object)) { const [x, z] = nearestFree(h.point.x, h.point.z); walkTo = { x, z }; marker.visible = true; marker.position.set(x, .01, z); hideHint(); }
+}
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+cv.addEventListener('pointerleave', () => { tip.style.opacity = 0; if (!walkTo) marker.visible = false; });
+cv.addEventListener('wheel', e => { e.preventDefault(); const f = -Math.sign(e.deltaY) * .35; moveBy(-Math.sin(view.yaw) * f, -Math.cos(view.yaw) * f); }, { passive: false });
+addEventListener('keydown', e => { if (modal.classList.contains('on')) return; keys[e.code] = true; if (/Arrow|Key[WASD]/.test(e.code)) { walkTo = null; hideHint(); e.preventDefault(); } });
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+const jEl = document.getElementById('joy'), jKnob = jEl.querySelector('i');
+function joyMove(e) { const r = jEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let x = (e.clientX - cx) / (r.width / 2), y = (e.clientY - cy) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; jKnob.style.transform = `translate(${x * r.width * .3}px,${y * r.height * .3}px)`; jEl.querySelectorAll('.jarr polyline').forEach(p => p.classList.toggle('on', p.dataset.d === 'u' ? y < -.35 : p.dataset.d === 'd' ? y > .35 : p.dataset.d === 'l' ? x < -.35 : x > .35)); }
+jEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; jEl.setPointerCapture(e.pointerId); joyMove(e); walkTo = null; hideHint(); });
+jEl.addEventListener('pointermove', e => { if (e.pointerId === joy.id) joyMove(e); });
+const joyEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; jKnob.style.transform = ''; jEl.querySelectorAll('.jarr polyline').forEach(p => p.classList.remove('on')); };
+jEl.addEventListener('pointerup', joyEnd); jEl.addEventListener('pointercancel', joyEnd);
+
+const hint = document.getElementById('hint');
+hint.textContent = isTouch ? 'Trascina per guardarti intorno · tocca il pavimento per spostarti · tocca un\'opera' : 'Trascina per guardare · WASD o frecce per camminare · clic sul pavimento per andarci · clic su un\'opera';
+let hintOff = false; function hideHint() { if (hintOff) return; hintOff = true; setTimeout(() => hint.style.opacity = 0, 2500); }
+
+/* ============================================================
+   9. MODALE + ELENCO
+   ============================================================ */
+const modal = document.getElementById('modal'), $ = id => document.getElementById(id);
+let cur = null;
+function openModal(o) {
+  cur = o; const img = $('mi'), book = $('book'); setLens(false); $('tools').style.display = o.pages ? 'none' : ''; img.style.width = img.style.height = ''; img.src = o.thumb; requestAnimationFrame(fitImg); img.alt = `${o.t}, ${o.s}`;
+  img.style.display = o.pages ? 'none' : ''; book.classList.toggle('on', !!o.pages); book.innerHTML = '';
+  if (o.pages) {
+    let sp = 0; const n = Math.ceil(o.pages.length / 2);
+    const draw = () => {
+      book.innerHTML = '';
+      const mkb = (txt, d, lab) => { const b = document.createElement('button'); b.textContent = txt; b.setAttribute('aria-label', lab); b.disabled = sp + d < 0 || sp + d >= n; b.style.opacity = b.disabled ? .3 : 1; b.onclick = () => { sp += d; draw(); }; return b; };
+      if (n > 1) book.append(mkb('‹', -1, 'Pagine precedenti'));
+      o.pages.slice(sp * 2, sp * 2 + 2).forEach(pg => { const im = document.createElement('img'); im.src = `img/f/${pg}.jpg`; im.alt = `${o.t}, pagina`; book.append(im); });
+      if (n > 1) book.append(mkb('›', 1, 'Pagine successive'));
+    };
+    draw();
+  }
+  if (!o.ph && !o.pages) { const big = new Image(); big.onload = () => { if (cur === o) img.src = o.full; }; big.src = o.full; }
+  $('ms').textContent = o.s; $('mt').textContent = o.t;
+  const rows = o.pages ? [['Pagine visibili', `${o.pages.length}`], ['Dove', 'Bancone sotto le vetrine']] : [['Serie', o.s], ['Tecnica', o.tech || '—'], ['Misure', o.dims || '—'], ['Anno', o.year || '—']];
+  const dl = $('md'); dl.innerHTML = ''; rows.forEach(([k, v]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); });
+  const p = $('mp'); p.className = o.ph ? 'miss' : '';
+  p.textContent = o.ph ? 'Immagine non ancora disponibile: qui è mostrato un segnaposto.' : (o.text || 'Titolo, tecnica, anno e testo della didascalia saranno aggiornati dall\'elenco ufficiale delle opere.');
+  modal.classList.add('on'); $('x').focus();
+}
+function closeModal() { modal.classList.remove('on'); cur = null; cv.focus(); }
+function step(k) { const i = (ART.indexOf(cur) + k + ART.length) % ART.length, o = ART[i]; closeModal(); goToArt(o, () => openModal(o)); }
+$('x').onclick = closeModal; $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+// immagine adattata all'altezza della viewport + lente d'ingrandimento
+const fig = document.querySelector('#modal figure'), mi = $('mi'), loupe = $('loupe');
+let lens = false, Z = 2.5;
+function fitImg() {
+  if (!mi.naturalWidth || mi.style.display === 'none') return;
+  const cs = getComputedStyle(fig), aw = fig.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ah = fig.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const k = Math.min(aw / mi.naturalWidth, ah / mi.naturalHeight); mi.style.width = Math.round(mi.naturalWidth * k) + 'px'; mi.style.height = Math.round(mi.naturalHeight * k) + 'px';
+}
+mi.addEventListener('load', fitImg); addEventListener('resize', fitImg);
+function setLens(v) { lens = v; $('lensBtn').setAttribute('aria-pressed', v); fig.classList.toggle('lens', v); if (!v) loupe.style.display = 'none'; }
+function updZ() { $('zv').textContent = (Math.round(Z * 10) / 10).toString().replace('.', ',') + '×'; }
+function moveLens(e) {
+  if (!lens || !cur) return;
+  const r = mi.getBoundingClientRect(), fr = fig.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (x < 0 || y < 0 || x > r.width || y > r.height) { loupe.style.display = 'none'; return; }
+  const touch = e.pointerType === 'touch', L = touch ? 150 : 210, off = touch ? -L * .8 : 0;
+  Object.assign(loupe.style, { display: 'block', width: L + 'px', height: L + 'px', left: (e.clientX - fr.left - L / 2) + 'px', top: Math.max(4, e.clientY - fr.top - L / 2 + off) + 'px',
+    backgroundImage: `url("${cur.full}")`, backgroundSize: `${r.width * Z}px ${r.height * Z}px`, backgroundPosition: `${-(x * Z - L / 2)}px ${-(y * Z - L / 2)}px` });
+}
+mi.addEventListener('pointerdown', e => { if (!lens) setLens(true); try { mi.setPointerCapture(e.pointerId); } catch (_) {} moveLens(e); });
+mi.addEventListener('pointermove', moveLens);
+mi.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') loupe.style.display = 'none'; });
+mi.addEventListener('pointerleave', () => { loupe.style.display = 'none'; });
+fig.addEventListener('wheel', e => { if (!lens) return; e.preventDefault(); Z = THREE.MathUtils.clamp(Z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1.5, 6); updZ(); moveLens(e); }, { passive: false });
+$('lensBtn').onclick = () => setLens(!lens);
+$('zIn').onclick = () => { Z = Math.min(6, Z * 1.25); updZ(); };
+$('zOut').onclick = () => { Z = Math.max(1.5, Z / 1.25); updZ(); };
+addEventListener('keydown', e => { if (!modal.classList.contains('on') || cur?.pages) return; if (e.key === 'l' || e.key === 'L') setLens(!lens); if (e.key === '+') $('zIn').click(); if (e.key === '-') $('zOut').click(); });
+modal.addEventListener('click', e => { if (e.target === modal || e.target.tagName === 'FIGURE') closeModal(); });
+addEventListener('keydown', e => { if (!modal.classList.contains('on')) { if (e.key === 'Escape') list.classList.remove('on'); return; } if (e.key === 'Escape') closeModal(); if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); });
+
+const list = $('list');
+$('listBtn').onclick = () => list.classList.add('on'); $('lx').onclick = () => list.classList.remove('on');
+/* ============================================================
+   NAVIGAZIONE: scelta del piano + planimetria
+   ============================================================ */
+const layerBtn = $('layerBtn'), floorMenu = $('floorMenu'), planEl = $('plan'), planSvg = $('planSvg');
+function closeFloorMenu() { floorMenu.hidden = true; layerBtn.setAttribute('aria-expanded', 'false'); }
+layerBtn.onclick = () => { const open = floorMenu.hidden; floorMenu.hidden = !open; layerBtn.setAttribute('aria-expanded', String(open)); if (open) floorMenu.querySelector('[aria-checked=true]').focus(); };
+floorMenu.querySelectorAll('button').forEach(b => b.onclick = () => { closeFloorMenu(); const f = b.dataset.f; if (floorOf(view.x) !== f && !switching) { switching = true; switchFloor(f, () => switching = false); } });
+addEventListener('pointerdown', e => { if (!floorMenu.hidden && !e.target.closest('#floorWrap')) closeFloorMenu(); });
+
+let planFloor = 'g', planTimer = null;
+const prect = (x0, z0, x1, z1, c) => `<rect class="${c}" x="${x0}" y="${z0}" width="${x1 - x0}" height="${z1 - z0}"/>`;
+function drawPlan(f) {
+  planFloor = f; const b = f === 'b', ox = b ? OX : 0;
+  document.querySelectorAll('#planTabs button').forEach(t => t.setAttribute('aria-selected', String(t.dataset.f === f)));
+  let h = '', vb, fl, solids;
+  if (!b) {
+    vb = [-.5, -.5, W + 1, D + 1]; fl = [[0, 0, W, D]]; solids = BLOCKS;
+    for (let z = STAIR.z0 + .28; z < VAULT.z1; z += .28) h += `<line class="pl" x1="${STAIR.x0}" x2="${W}" y1="${z.toFixed(2)}" y2="${z.toFixed(2)}"/>`;
+  } else {
+    vb = [-.5, -.5, ALCOVE.x1 + 1, BS.D + 1]; fl = [[0, 0, BS.W, BS.D], [BS.W, ALCOVE.z0, ALCOVE.x1, ALCOVE.z1]]; solids = BBLOCKS;
+    const sz1 = BS.D - .3;
+    for (let z = ALCOVE.z1 + .25; z < BSTAIR.z1 + .1; z += .25) h += `<line class="pl" x1="${BS.W}" x2="${BSTAIR.x1}" y1="${z.toFixed(2)}" y2="${z.toFixed(2)}"/>`;
+  }
+  const floors = fl.map(r => prect(...r, 'pf')).join('') + fl.map(r => prect(...r, 'pfill')).join('');
+  const stairR = !b ? prect(STAIR.x0, STAIR.z0, W, VAULT.z1, 'ps') : prect(BS.W, ALCOVE.z1, BSTAIR.x1, BS.D - .3, 'ps');
+  const walls = solids.map(([x0, x1, z0, z1]) => prect(x0, z0, x1, z1, 'pw')).join('');
+  const dots = ART.filter(o => (o.floor || 'g') === f && o.center).map(o => `<circle class="pa" cx="${(o.center.x - ox).toFixed(2)}" cy="${o.center.z.toFixed(2)}" r=".12"><title>${(o.t || '').replace(/</g, '')}</title></circle>`).join('');
+  const lab = !b ? `<text class="pt" x="${(STAIR.x0 + W) / 2}" y="${STAIR.z0 - .3}">↓ Scala</text>` : `<text class="pt" x="${(BS.W + BSTAIR.x1) / 2}" y="${BS.D - .5}">↑ Scala</text>`;
+  planSvg.setAttribute('viewBox', vb.join(' '));
+  planSvg.innerHTML = floors + stairR + h + walls + dots + lab + '<g id="pm"><path class="pcone" d="M0 0 2.4 -1 2.4 1Z"/><circle class="pme" r=".24"/></g>';
+  updatePlanMarker();
+}
+function updatePlanMarker() {
+  const g = $('pm'); if (!g) return; const here = floorOf(view.x) === planFloor; g.style.display = here ? '' : 'none'; if (!here) return;
+  g.setAttribute('transform', `translate(${(view.x - (planFloor === 'b' ? OX : 0)).toFixed(2)} ${view.z.toFixed(2)}) rotate(${(Math.atan2(-Math.cos(view.yaw), -Math.sin(view.yaw)) * 180 / Math.PI).toFixed(1)})`);
+}
+function openPlan() { closeFloorMenu(); drawPlan(floorOf(view.x)); planEl.classList.add('on'); clearInterval(planTimer); planTimer = setInterval(updatePlanMarker, 100); $('planX').focus(); }
+function closePlan() { planEl.classList.remove('on'); clearInterval(planTimer); }
+$('mapBtn').onclick = openPlan; $('planX').onclick = closePlan;
+planEl.addEventListener('click', e => { if (e.target === planEl) closePlan(); });
+document.querySelectorAll('#planTabs button').forEach(t => t.onclick = () => drawPlan(t.dataset.f));
+planSvg.addEventListener('click', e => {
+  const pt = planSvg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const p = pt.matrixTransform(planSvg.getScreenCTM().inverse());
+  const f = planFloor, tx = p.x + (f === 'b' ? OX : 0), tz = p.y;
+  // vicino a un'opera: porta il visitatore davanti a lei, frontale (senza aprire la scheda)
+  const tol = Math.max(.35, 18 / planSvg.getScreenCTM().a); let best = null, bd = tol;
+  ART.forEach(o => { if ((o.floor || 'g') !== f || !o.center) return; const d = Math.hypot(o.center.x - tx, o.center.z - tz); if (d < bd) { bd = d; best = o; } });
+  if (best) { closePlan(); hideHint(); goToArt(best); return; }
+  closePlan();
+  const go = () => { const [nx, nz] = nearestFree(tx, tz); walkTo = { x: nx, z: nz }; marker.visible = true; marker.position.set(nx, .01, nz); hideHint(); };
+  if (floorOf(view.x) === f) go(); else if (!switching) { switching = true; switchFloor(f, () => { switching = false; go(); }); }
+});
+addEventListener('keydown', e => { if (e.key === 'Escape') { closeFloorMenu(); closePlan(); } });
+$('joyBtn').onclick = () => { const on = document.body.classList.toggle('joy-on'); $('joyBtn').setAttribute('aria-pressed', String(on)); $('joyBtn').setAttribute('aria-label', on ? 'Nascondi il joystick' : 'Mostra il joystick per muoverti'); hideHint(); };
+
+{
+  const lc = $('lc'); let last = '', lastF = '';
+  ART.forEach(o => {
+    if (o.floor !== lastF) { const h = document.createElement('h3'); h.textContent = o.floor === 'b' ? 'Piano interrato' : 'Piano terra'; h.style.cssText = 'margin:22px 20px 0;font:600 22px Titillium Web,sans-serif'; lc.append(h); lastF = o.floor; last = ''; }
+    if (o.s !== last) { const h = document.createElement('h4'); h.textContent = o.s; lc.append(h); last = o.s; }
+    const b = document.createElement('button'); b.className = 'it'; const im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = o.thumb; const s = document.createElement('span'); s.textContent = o.t;
+    b.append(im, s); b.onclick = () => { list.classList.remove('on'); goToArt(o, () => openModal(o)); }; lc.append(b);
+  });
+}
+
+/* ============================================================
+   10. LOOP
+   ============================================================ */
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+const clock = new THREE.Clock(), ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05);
+  // camminando dentro la scala si cambia piano
+  if (!glide && !switching) {
+    if (view.x < OX - 5 && view.x > STAIR.x0 && view.z > STAIR.z0 + .35) { switching = true; switchFloor('b', () => switching = false); }
+    else if (view.x > OX + BS.W && view.z > ALCOVE.z1 + .1) { switching = true; switchFloor('g', () => switching = false); }
+  }
+  if (glide) {
+    glide.t += dt / glide.dur; const k = ease(Math.min(glide.t, 1));
+    for (const p of ['x', 'z', 'yaw', 'pitch']) view[p] = glide.from[p] + (glide.to[p] - glide.from[p]) * k;
+    if (glide.t >= 1) { const t = glide.then; glide = null; t && t(); }
+  } else {
+    const sp = 2.1 * dt; let f = 0, s = 0;
+    if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
+    if (keys.KeyD) s += 1; if (keys.KeyA) s -= 1;
+    if (keys.ArrowLeft) view.yaw += 1.8 * dt; if (keys.ArrowRight) view.yaw -= 1.8 * dt;
+    f -= joy.y; s += joy.x;
+    if (f || s) { const sy = Math.sin(view.yaw), cy = Math.cos(view.yaw); moveBy((-sy * f + cy * s) * sp, (-cy * f - sy * s) * sp); }
+    if (walkTo) {
+      const dx = walkTo.x - view.x, dz = walkTo.z - view.z, l = Math.hypot(dx, dz);
+      if (l < .08 || !moveBy(dx / l * Math.min(sp * 1.2, l), dz / l * Math.min(sp * 1.2, l))) { walkTo = null; marker.visible = false; }
+    }
+  }
+  camera.position.set(view.x, EYE, view.z);
+  camera.rotation.set(view.pitch, view.yaw, 0);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
