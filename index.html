@@ -57,16 +57,36 @@ button{font:inherit;cursor:pointer}
 #joy{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:max(64px,calc(env(safe-area-inset-bottom) + 56px));width:112px;height:112px;border-radius:50%;background:rgba(255,255,255,.16);border:1.5px solid rgba(255,255,255,.45);z-index:5;display:none;touch-action:none}
 #joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(255,255,255,.9)}
 body.touch #joy{display:block}
-#legal{position:fixed;top:max(14px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));z-index:5;display:flex;gap:6px}
-#legal a{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border-radius:999px;font:600 12px/1 'Titillium Web',sans-serif;color:#fff;text-decoration:none;background:rgba(28,27,26,.38);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border:1px solid rgba(255,255,255,.3)}
-#legal a:hover{background:rgba(60,58,56,.5)}
-#legal a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* pulsante "i" in alto a sinistra: menu con Privacy, Cookie Policy e preferenze di consenso */
+#info{position:fixed;top:max(14px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));z-index:7}
+#infoBtn{font:600 italic 22px/1 Georgia,'Times New Roman',serif}
+#infoMenu{position:absolute;left:0;top:calc(100% + 10px);display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:24px;min-width:200px}
+#infoMenu[hidden]{display:none}
+#infoMenu a{color:#fff;text-decoration:none;padding:10px 14px;border-radius:18px;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:15px}
+#infoMenu a:hover{background:rgba(255,255,255,.12)}
+#infoMenu a:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+/* pulsante galleggiante di iubenda nascosto: le preferenze si riaprono dal menu "i" */
+body > button.iubenda-tp-btn:not(#iub-hide-a):not(#iub-hide-b){display:none!important}   /* i due :not(#…) servono solo ad alzare la specificità sopra le regole di iubenda */
 </style>
-<!-- iubenda: link a Privacy e Cookie Policy (aperti in finestra sopra la pagina da iubenda.js) -->
-<div id="legal">
-  <a href="https://www.iubenda.com/privacy-policy/26621914" class="iubenda-nostyle no-brand iubenda-noiframe iubenda-embed" title="Privacy Policy">Privacy Policy</a>
-  <a href="https://www.iubenda.com/privacy-policy/26621914/cookie-policy" class="iubenda-nostyle no-brand iubenda-noiframe iubenda-embed" title="Cookie Policy">Cookie Policy</a>
+<!-- iubenda: link a Privacy e Cookie Policy (aperti in finestra sopra la pagina da iubenda.js) e alle preferenze di consenso -->
+<div id="info">
+  <button class="gbtn" id="infoBtn" aria-haspopup="true" aria-expanded="false" aria-controls="infoMenu" aria-label="Informazioni legali" title="Informazioni">i</button>
+  <div id="infoMenu" class="glass" hidden>
+    <a href="https://www.iubenda.com/privacy-policy/26621914" class="iubenda-nostyle no-brand iubenda-noiframe iubenda-embed" title="Privacy Policy">Privacy Policy</a>
+    <a href="https://www.iubenda.com/privacy-policy/26621914/cookie-policy" class="iubenda-nostyle no-brand iubenda-noiframe iubenda-embed" title="Cookie Policy">Cookie Policy</a>
+    <a href="#" class="iubenda-cs-preferences-link">Preferenze cookie</a>
+  </div>
 </div>
+<script>
+(() => {
+  const btn = document.getElementById('infoBtn'), menu = document.getElementById('infoMenu');
+  const set = open => { menu.hidden = !open; btn.setAttribute('aria-expanded', open); };
+  btn.addEventListener('click', e => { e.stopPropagation(); set(menu.hidden); });
+  menu.addEventListener('click', e => { if (e.target.closest('a')) { if (e.target.closest('.iubenda-cs-preferences-link')) e.preventDefault(); setTimeout(() => set(false), 0); } }, true);   // in cattura: iubenda ferma la propagazione del clic sui suoi link
+  document.addEventListener('pointerdown', e => { if (!menu.hidden && !e.target.closest('#info')) set(false); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { set(false); btn.focus(); } });
+})();
+</script>
 <script type="text/javascript">(function (w,d) {var loader = function () {var s = d.createElement("script"), tag = d.getElementsByTagName("script")[0]; s.src="https://cdn.iubenda.com/iubenda.js"; tag.parentNode.insertBefore(s,tag);}; if(w.addEventListener){w.addEventListener("load", loader, false);}else if(w.attachEvent){w.attachEvent("onload", loader);}else{w.onload = loader;}})(window, document);</script>
 <div id="bar">
   <button class="pill" id="listBtn" aria-haspopup="dialog">Opere</button>
