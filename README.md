@@ -34,4 +34,49 @@ Consigliato: verificare il dominio in **Settings (del profilo) → Pages → Add
 
 1 geometria piano terra · 2 catalogo opere (ART) · 3 renderer · 4 texture · 5 architettura · 5b piano interrato · 7 collisioni · 8 interazione · 9 modale · 10 loop. Il piano interrato è spostato di OX = 40 m sull'asse x.
 
+La sezione 6b carica il realismo descritto qui sotto.
+
+## Realismo: primo piano
+
+Pareti, volta, soffitti, pavimento e zoccolino usano luce e ombre cotte in Blender; il rilievo dell'intonaco è ricavato dalle foto, le piastrelle sono disegnate nello shader. `?realismo=0` mostra la scena di prima. Se i file non si caricano, resta quella. Il piano interrato non è cambiato.
+
+**La luce cotta contiene le ombre delle cornici:** dopo aver spostato o aggiunto un'opera, rifai il bake. `bake.py` legge posizioni e misure da `ART` e `ASPECT` (una riga per opera, con `wall`, `a`, `y`, `h` in quest'ordine). Pedane, Pietre, bancone e muri sono invece scritti in `bake.py`: se cambia l'architettura vanno aggiornati lì.
+
+### Palette (stimata dalle foto)
+
+| Materiale | Colore |
+|---|---|
+| Intonaco | `#ECEAE5` |
+| Pavimento | `#4D4D4B` |
+| Zoccolino, piastrella / fuga | `#57544E` / `#827D74` |
+| Luce faretti | circa RGB (1, 0.89, 0.76) lineare |
+
+### Pipeline foto → texture
+
+`plaster.py`: ritaglio di solo intonaco (IMG_8710, IMG_8711) → divisione per la versione sfocata (toglie la luce) → passa-banda → resa ripetibile → rilievo grigio 512 px = 2 m. Lo shader ne ricava l'ombreggiatura (intensità in `loadRealism`, `index.html`).
+
+Le foto originali stanno **fuori dal repo** (contengono persone e recapiti, e il repo è pubblico). Anche `confronto/` è ignorata da git.
+
+### Comandi
+
+Dalla radice del repo, con Blender 5.3:
+
+    B=/Applications/Blender.app/Contents/MacOS/Blender
+    $B --background --factory-startup --python tools/realism/plaster.py -- "<cartella foto primo piano>"
+    $B --background --factory-startup --python tools/realism/bake.py -- 512     # 128 per una prova veloce
+
+Cosa controllare: in `assets/realism/lightmap.webp` aloni morbidi e ombre senza grana; nel sito nessuna fessura sugli spigoli e intonaco non a chiazze.
+
+Render prima/dopo e misure (Node 22+ e Google Chrome), con il server locale acceso sulla porta 8000:
+
+    node tools/realism/measure.mjs /tmp/realismo
+
+Se dopo una modifica il browser mostra ancora la versione vecchia, ricarica senza cache (Cmd+Shift+R).
+
+### Budget
+
+Asset totali sotto 5–8 MB · draw call sotto 100 (**ancora superate: circa 270 all'ingresso**) · 60 fps desktop, almeno 30 su telefono medio · texture fino a 2k sulle superfici grandi, 1k sul resto.
+
+Ancora da fare: texture in KTX2 (oggi WebP), compressione del GLB con gltf-transform, prova su un telefono vero.
+
 Per aggiungere un'opera: metti l'immagine con lo stesso nome in `img/t/` (texture leggera) e `img/f/` (alta risoluzione), aggiungi il rapporto larghezza/altezza in `ASPECT` e una riga in `ART`. Su GitHub i nomi dei file distinguono maiuscole e minuscole.
