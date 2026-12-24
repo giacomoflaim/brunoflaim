@@ -702,7 +702,7 @@ const mEasel = new THREE.MeshStandardMaterial({ color: '#8a6a45', roughness: .7 
   });
   // fascia di ciottoli alla base dei muri
   const peb = new THREE.MeshStandardMaterial({ map: pebbleTex(), roughness: .9 });
-  const strip = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), m = new THREE.Mesh(new THREE.PlaneGeometry(L, .2), peb.clone()); m.material.map = peb.map.clone(); m.material.map.repeat.set(L / 1.6, 1); m.material.map.needsUpdate = true; m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, -Math.atan2(z1 - z0, x1 - x0), 0); m.position.set(BX((x0 + x1) / 2), .004, (z0 + z1) / 2); scene.add(m); };
+  const strip = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), m = new THREE.Mesh(new THREE.PlaneGeometry(L, .2), peb.clone()); m.userData.shell = 1; m.material.map = peb.map.clone(); m.material.map.repeat.set(L / 1.6, 1); m.material.map.needsUpdate = true; m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, -Math.atan2(z1 - z0, x1 - x0), 0); m.position.set(BX((x0 + x1) / 2), .004, (z0 + z1) / 2); scene.add(m); };
   strip(0, .1, BS.W, .1); strip(.1, 0, .1, pz0); strip(.1, pz1, .1, D2); strip(0, D2 - .1, BS.tx0, D2 - .1); strip(BS.tx1, BS.Dse - .1, BS.W, BS.Dse - .1); strip(BS.W - .1, .2, BS.W - .1, AL.z0); strip(BS.W - .1, AL.z1 + .5, BS.W - .1, BS.Dse);
   // tubazioni bianche in alto
   const pipe = (x0, z0, x1, z1, y, rad) => { const L = Math.hypot(x1 - x0, z1 - z0), m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, L, 12), mPipe); m.rotation.order = 'YXZ'; m.rotation.set(0, -Math.atan2(z1 - z0, x1 - x0), Math.PI / 2); m.position.set(BX((x0 + x1) / 2), y, (z0 + z1) / 2); scene.add(m); };
@@ -878,7 +878,67 @@ async function loadRealism() {
     }
     scene.add(nuovo);
     window.realismReady = true;
+    loadBasement(GLTFLoader, height);
   } catch (e) { console.warn('Materiali realistici non caricati, resta la scena originale', e); }
+}
+
+// piano interrato: stessa tecnica, con pietra, cemento e ghiaia ricavati dalle foto
+async function loadBasement(GLTFLoader, height) {
+  try {
+    const tl = new THREE.TextureLoader(), u = 'assets/realism/';
+    const [cfg, glb, light, stone, concrete, gravel] = await Promise.all([fetch(u + 'b.json').then(r => r.json()), new GLTFLoader().loadAsync(u + 'b-scena.glb'),
+      tl.loadAsync(u + 'b-lightmap.webp'), ...['stone', 'concrete', 'gravel'].map(n => tl.loadAsync(u + n + '.webp'))]);
+    light.colorSpace = THREE.SRGBColorSpace; light.flipY = false; light.anisotropy = 4;
+    for (const t of [stone, concrete, gravel]) { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = MAXANISO; }
+    // ogni materiale: luce cotta × colore calcolato qui, in coordinate metriche vDet
+    const make = (uniforms, alb, refl = '') => {
+      const m = new THREE.MeshBasicMaterial({ map: light, vertexColors: true, color: new THREE.Color().setScalar(cfg.scale) });
+      m.onBeforeCompile = s => {
+        Object.assign(s.uniforms, uniforms);
+        s.vertexShader = 'attribute vec2 det;\nvarying vec2 vDet;\nvarying vec3 vPosW;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvDet = det; vPosW = (modelMatrix * vec4(position, 1.)).xyz;');
+        const decl = Object.keys(uniforms).map(k => k === 'lamps' ? `uniform vec3 lamps[${cfg.lamps.length}];` : `uniform sampler2D ${k};`).join('\n');
+        s.fragmentShader = decl + '\nvarying vec2 vDet;\nvarying vec3 vPosW;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + alb)
+          .replace('#include <opaque_fragment>', refl + '\n#include <opaque_fragment>');
+      };
+      m.customProgramCacheKey = () => alb;
+      return m;
+    };
+    // muratura e cemento: due letture sfalsate mescolate a chiazze (contro la ripetizione) + rilievo dalla luminanza
+    const rough = (w, h, k) => `
+      vec2 t = vDet / vec2(${w}, ${h}), t2 = t * vec2(-1., 1.) + vec2(.37, .53), o = vec2(.004, .006);
+      float mx = smoothstep(.42, .58, texture2D(hMap, vDet * .13).r);
+      vec3 a = mix(texture2D(tAlb, t).rgb, texture2D(tAlb, t2).rgb, mx);
+      float relief = dot(texture2D(tAlb, t + o).rgb - texture2D(tAlb, t - o).rgb, vec3(.33));
+      diffuseColor.rgb *= a * (1. + relief * ${k});`;
+    const mats = {
+      pietra: make({ tAlb: { value: stone }, hMap: { value: height } }, rough('1.35', '2.1', '1.6')),
+      cemento: make({ tAlb: { value: concrete }, hMap: { value: height } }, rough('.95', '.95', '1.3')),
+      soffitto: make({ tAlb: { value: concrete } }, 'diffuseColor.rgb *= vec3(.55, .53, .49) * (dot(texture2D(tAlb, vDet / 1.7).rgb, vec3(.33)) / .26 * .5 + .5);'),
+      tinta: make({ hMap: { value: height } }, 'diffuseColor.rgb *= 1. + (texture2D(hMap, vDet * 1.9).r - .5) * .16;'),
+      ghiaia: make({ tAlb: { value: gravel } }, 'diffuseColor.rgb *= texture2D(tAlb, vDet / .34).rgb;'),
+      lino: make({ tAlb: { value: mLino.map }, lamps: { value: cfg.lamps.map(p => new THREE.Vector3(...p)) } },
+        'diffuseColor.rgb *= mix(texture2D(tAlb, vDet / 3.).rgb, vec3(.12, .17, .27), .25);',
+        `vec3 V = normalize(cameraPosition - vPosW), R = vec3(-V.x, V.y, -V.z);
+        float glow = 0.;
+        for (int i = 0; i < ${cfg.lamps.length}; i++) glow += pow(max(dot(R, normalize(lamps[i] - vPosW)), 0.), 90.);
+        outgoingLight += vec3(1., .92, .82) * (glow * .09 + pow(1. - V.y, 4.) * .07);`)
+    };
+    glb.scene.position.x = OX;
+    glb.scene.traverse(m => { if (m.isMesh) { m.geometry.setAttribute('det', m.geometry.attributes.uv1); m.material = mats[m.name]; } });
+    // le superfici originali si nascondono (restano per clic e collisioni): niente viene spostato
+    const pos = new THREE.Vector3(), grey = new THREE.MeshStandardMaterial({ color: '#6f6d68', roughness: .7 }), plate = new THREE.MeshStandardMaterial({ color: '#1f1d1b', roughness: .55, metalness: .3 });
+    scene.updateMatrixWorld();
+    scene.traverse(m => {
+      if (!m.isMesh || m.getWorldPosition(pos).x < OX - 5) return;
+      const mt = m.material;
+      if (m.userData.shell || mt.bumpMap || mt === mLino || mt === mBeige || mt === mStep || (mt === mWhite && m.geometry.parameters.depth > .1)) m.visible = false;
+      if (mt === mPipe && m.geometry.parameters.radiusTop >= .045) m.material = grey;   // tubazioni: grigie come nelle foto
+      if (mt === mPlate) m.material = plate;                                             // piastre a terra: ferro scuro
+    });
+    ART.forEach(a => { if (a.wash && a.floor === 'b') a.wash.visible = false; });
+    scene.add(glb.scene);
+    window.basementReady = true;
+  } catch (e) { console.warn('Materiali del piano interrato non caricati, resta la scena originale', e); }
 }
 
 /* ============================================================

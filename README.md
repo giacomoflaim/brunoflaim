@@ -36,11 +36,15 @@ Consigliato: verificare il dominio in **Settings (del profilo) → Pages → Add
 
 La sezione 6b carica il realismo descritto qui sotto.
 
-## Realismo: primo piano
+## Realismo: piano terra e interrato
 
-Pareti, volta, soffitti, pavimento e zoccolino usano luce e ombre cotte in Blender; il rilievo dell'intonaco è ricavato dalle foto, le piastrelle sono disegnate nello shader. `?realismo=0` mostra la scena di prima. Se i file non si caricano, resta quella. Il piano interrato non è cambiato.
+Pareti, volta, soffitti, pavimento e zoccolino usano luce e ombre cotte in Blender; il rilievo dell'intonaco è ricavato dalle foto, le piastrelle sono disegnate nello shader. `?realismo=0` mostra la scena di prima. Se i file non si caricano, resta quella.
+
+**Piano interrato:** stessa tecnica, con texture colore ricavate dalle foto (pietra, cemento, ghiaia), linoleum disegnato dal codice e pannelli, travi, plinto e scala con luce cotta. Si carica dopo il piano terra. Non sposta nulla: opere, cavalletti, ringhiere e binari sono gli stessi di prima.
 
 **La luce cotta contiene le ombre delle cornici:** dopo aver spostato o aggiunto un'opera, rifai il bake. `bake.py` legge posizioni e misure da `ART` e `ASPECT` (una riga per opera, con `wall`, `a`, `y`, `h` in quest'ordine). Pedane, Pietre, bancone e muri sono invece scritti in `bake.py`: se cambia l'architettura vanno aggiornati lì.
+
+Per l'interrato, `textures_b.py` ritaglia IMG_8733 (pietra), IMG_8736 (cemento) e IMG_8739 (ghiaia); `bake_b.py` legge pannelli e opere da `index.html`, mentre muri, archi, pilastro e scala sono scritti nello script.
 
 ### Palette (stimata dalle foto)
 
@@ -48,6 +52,8 @@ Pareti, volta, soffitti, pavimento e zoccolino usano luce e ombre cotte in Blend
 |---|---|
 | Intonaco | `#ECEAE5` |
 | Pavimento | `#4D4D4B` |
+| Interrato: pietra / cemento (media) | `#786F63` / `#928C82` |
+| Interrato: pannelli / travi | `#C6BBA8` / `#E4E2DC` |
 | Zoccolino, piastrella / fuga | `#57544E` / `#827D74` |
 | Luce faretti | circa RGB (1, 0.89, 0.76) lineare |
 
@@ -64,12 +70,15 @@ Dalla radice del repo, con Blender 5.3:
     B=/Applications/Blender.app/Contents/MacOS/Blender
     $B --background --factory-startup --python tools/realism/plaster.py -- "<cartella foto primo piano>"
     $B --background --factory-startup --python tools/realism/bake.py -- 512     # 128 per una prova veloce
+    $B --background --factory-startup --python tools/realism/textures_b.py -- "<cartella foto piano interrato>"
+    $B --background --factory-startup --python tools/realism/bake_b.py -- 512
 
 Cosa controllare: in `assets/realism/lightmap.webp` aloni morbidi e ombre senza grana; nel sito nessuna fessura sugli spigoli e intonaco non a chiazze.
 
 Render prima/dopo e misure (Node 22+ e Google Chrome), con il server locale acceso sulla porta 8000:
 
     node tools/realism/measure.mjs /tmp/realismo
+    FLOOR=b node tools/realism/measure.mjs /tmp/interrato
 
 Se dopo una modifica il browser mostra ancora la versione vecchia, ricarica senza cache (Cmd+Shift+R).
 
